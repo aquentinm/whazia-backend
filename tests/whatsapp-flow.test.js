@@ -1,0 +1,219 @@
+const request = require('supertest');
+const {
+  app, db, resetDb, registerMerchant, mockMeta, fakeClaude, textReply, inboundPayload, sign,
+} = require('./helpers');
+const { processWebhook, matchKeyword } = require('../src/services/conversations');
+const { buildMessages } = require('../src/services/agent');
+
+let merchant;
+let meta;
+
+beforeEach(async () => {
+  await resetDb();
+  meta = mockMeta();
+  merchant = await registerMerchant('Wax Shop');
+  await request(app).post('/api/v1/whatsapp-numbers').set(merchant.auth)
+    .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+  await request(app).post('/api/v1/knowledge').set(merchant.auth)
+    .send({ title: 'Livraison', content: 'Livraison à Kinshasa en 24 h.' });
+  await request(app).post('/api/v1/products').set(merchant.auth)
+    .send({ name: 'Robe wax', price: 25000, currency: 'CDF' });
+  meta.calls.length = 0;
+});
+afterEach(() => meta.restore());
+afterAll(() => db.pool.end());
+
+const conversations = async () => (await request(app).get('/api/v1/conversations').set(merchant.auth)).body;
+
+describe('webhook Meta', () => {
+  test('vérification GET', async () => {
+    const ok = await request(app).get('/api/v1/webhook/whatsapp')
+      .query({ 'hub.mode': 'subscribe', 'hub.verify_token': 'verify_me', 'hub.challenge': '42' });
+    expect(ok.status).toBe(200);
+    expect(ok.text).toBe('42');
+    const ko = await request(app).get('/api/v1/webhook/whatsapp')
+      .query({ 'hub.mode': 'subscribe', 'hub.verify_token': 'faux', 'hub.challenge': '42' });
+    expect(ko.status).toBe(403);
+  });
+
+  test('signature invalide refusée, signature valide acceptée', async () => {
+    const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+    const bad = await request(app).post('/api/v1/webhook/whatsapp')
+      .set('Content-Type', 'application/json').set('X-Hub-Signature-256', 'sha256=deadbeef').send(raw);
+    expect(bad.status).toBe(401);
+    const good = await request(app).post('/api/v1/webhook/whatsapp')
+      .set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(raw)).send(raw);
+    expect(good.status).toBe(200);
+  });
+});
+
+describe('agent IA', () => {
+  test('répond au client avec le contexte de la boutique', async () => {
+    const reqs = fakeClaude(textReply('Oui, la robe wax est à 25 000 CDF.'));
+    await processWebhook(inboundPayload({ text: 'Prix de la robe wax ?' }));
+
+    expect(reqs).toHaveLength(1);
+    const system = reqs[0].system[0].text;
+    expect(system).toContain('Wax Shop');
+    expect(system).toContain('Livraison à Kinshasa en 24 h.');
+    expect(system).toContain('Robe wax');
+    expect(reqs[0].messages).toEqual([{ role: 'user', content: 'Prix de la robe wax ?' }]);
+
+    const sent = meta.sent();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toMatchObject({ to: '243810000001', text: { body: 'Oui, la robe wax est à 25 000 CDF.' } });
+    expect(sent[0].url).toContain('/111/messages');
+
+    const [conv] = await conversations();
+    expect(conv).toMatchObject({ status: 'ai', customer_name: 'Client', last_sender: 'ai' });
+  });
+
+  test('ignore un webhook renvoyé (déduplication)', async () => {
+    const reqs = fakeClaude(textReply('a'), textReply('b'));
+    const payload = inboundPayload({ id: 'wamid.same' });
+    await processWebhook(payload);
+    await processWebhook(payload);
+    expect(reqs).toHaveLength(1);
+    expect(meta.sent()).toHaveLength(1);
+  });
+
+  test("garde l'historique entre les messages", async () => {
+    const reqs = fakeClaude(textReply('Bonjour !'), textReply('Elle est à 25 000 CDF.'));
+    await processWebhook(inboundPayload({ text: 'Salut' }));
+    await processWebhook(inboundPayload({ text: 'Et la robe ?' }));
+    expect(reqs[1].messages).toEqual([
+      { role: 'user', content: 'Salut' },
+      { role: 'assistant', content: 'Bonjour !' },
+      { role: 'user', content: 'Et la robe ?' },
+    ]);
+  });
+
+  test("ignore les messages d'un numéro non connecté", async () => {
+    const reqs = fakeClaude();
+    await processWebhook(inboundPayload({ phoneNumberId: '999' }));
+    expect(reqs).toHaveLength(0);
+    expect(await conversations()).toHaveLength(0);
+  });
+
+  test('agent désactivé : message stocké, pas de réponse', async () => {
+    await request(app).patch('/api/v1/agent').set(merchant.auth).send({ enabled: false });
+    const reqs = fakeClaude();
+    await processWebhook(inboundPayload());
+    expect(reqs).toHaveLength(0);
+    expect(meta.sent()).toHaveLength(0);
+    expect(await conversations()).toHaveLength(1);
+  });
+});
+
+describe('escalade vers un humain', () => {
+  test('mot-clé : transfert sans appeler Claude, puis IA silencieuse', async () => {
+    const reqs = fakeClaude();
+    await processWebhook(inboundPayload({ text: 'Je veux parler à un HUMAIN svp' }));
+    expect(reqs).toHaveLength(0);
+    expect(meta.sent()[0].body.text.body).toMatch(/conseiller/);
+    let [conv] = await conversations();
+    expect(conv).toMatchObject({ status: 'human', escalation_reason: 'mot-clé « humain »' });
+
+    await processWebhook(inboundPayload({ text: 'Allô ?' }));
+    expect(reqs).toHaveLength(0);
+    expect(meta.sent()).toHaveLength(1);
+    [conv] = await conversations();
+    expect(conv.last_message).toBe('Allô ?');
+  });
+
+  test("décision de l'IA via l'outil escalate_to_human", async () => {
+    fakeClaude({
+      stop_reason: 'tool_use',
+      content: [{
+        type: 'tool_use', id: 't1', name: 'escalate_to_human',
+        input: { reason: 'colis perdu', message_to_customer: 'Je passe le relais à un collègue.' },
+      }],
+    });
+    await processWebhook(inboundPayload({ text: "Mon colis n'est jamais arrivé" }));
+    expect(meta.sent()[0].body.text.body).toBe('Je passe le relais à un collègue.');
+    const [conv] = await conversations();
+    expect(conv).toMatchObject({ status: 'human', escalation_reason: 'colis perdu' });
+  });
+
+  test('erreur Claude : le client est prévenu et un humain prend le relais', async () => {
+    fakeClaude(new Error('API down'));
+    await processWebhook(inboundPayload({ text: 'Bonjour' }));
+    expect(meta.sent()).toHaveLength(1);
+    const [conv] = await conversations();
+    expect(conv).toMatchObject({ status: 'human', escalation_reason: 'erreur technique IA' });
+  });
+
+  test('refus du modèle : escalade', async () => {
+    fakeClaude({ stop_reason: 'refusal', content: [] });
+    await processWebhook(inboundPayload());
+    expect((await conversations())[0].status).toBe('human');
+  });
+});
+
+describe('conseiller humain', () => {
+  test("répond, prend la main, puis rend la main à l'IA", async () => {
+    const reqs = fakeClaude(textReply('Bonjour !'), textReply('Avec plaisir.'));
+    await processWebhook(inboundPayload({ text: 'Bonjour' }));
+    const [conv] = await conversations();
+
+    const send = await request(app).post(`/api/v1/conversations/${conv.id}/messages`).set(merchant.auth)
+      .send({ text: 'Ici Marie, je m’occupe de vous.' });
+    expect(send.status).toBe(201);
+    expect(meta.sent().at(-1).body.text.body).toBe('Ici Marie, je m’occupe de vous.');
+
+    await processWebhook(inboundPayload({ text: 'Merci Marie' }));
+    expect(reqs).toHaveLength(1); // l'IA reste silencieuse
+
+    const back = await request(app).post(`/api/v1/conversations/${conv.id}/handback`).set(merchant.auth);
+    expect(back.body.status).toBe('ai');
+    await processWebhook(inboundPayload({ text: 'Autre question' }));
+    expect(reqs).toHaveLength(2);
+    expect(reqs[1].messages.at(-2).content).toContain('[Conseiller] Ici Marie');
+
+    const detail = await request(app).get(`/api/v1/conversations/${conv.id}`).set(merchant.auth);
+    expect(detail.body.messages.map((m) => m.sender)).toEqual(['customer', 'ai', 'human', 'customer', 'customer', 'ai']);
+
+    const stats = await request(app).get('/api/v1/conversations/stats').set(merchant.auth);
+    expect(stats.body).toMatchObject({ total: 1, handled_by_ai: 1 });
+  });
+
+  test('fenêtre WhatsApp de 24 h respectée', async () => {
+    fakeClaude(textReply('ok'));
+    await processWebhook(inboundPayload());
+    const [conv] = await conversations();
+    await db.query("UPDATE messages SET created_at = now() - interval '25 hours' WHERE sender = 'customer'");
+    const res = await request(app).post(`/api/v1/conversations/${conv.id}/messages`).set(merchant.auth).send({ text: 'Hello' });
+    expect(res.status).toBe(409);
+  });
+
+  test("un autre marchand n'accède pas à la conversation", async () => {
+    fakeClaude(textReply('ok'));
+    await processWebhook(inboundPayload());
+    const [conv] = await conversations();
+    const other = await registerMerchant('Autre');
+    expect((await request(app).get(`/api/v1/conversations/${conv.id}`).set(other.auth)).status).toBe(404);
+    expect((await request(app).post(`/api/v1/conversations/${conv.id}/messages`).set(other.auth).send({ text: 'x' })).status).toBe(404);
+    expect((await request(app).get('/api/v1/conversations/pas-un-uuid').set(other.auth)).status).toBe(404);
+  });
+});
+
+describe('unitaires', () => {
+  test('matchKeyword ignore accents et casse, mots entiers', () => {
+    expect(matchKeyword('Je veux un REMBOURSEMENT', ['remboursement'])).toBe('remboursement');
+    expect(matchKeyword('reclamation svp', ['réclamation'])).toBe('réclamation');
+    expect(matchKeyword('humanité', ['humain'])).toBeNull();
+  });
+
+  test('buildMessages fusionne et commence par le client', () => {
+    expect(buildMessages([
+      { sender: 'ai', body: 'Bienvenue' },
+      { sender: 'customer', body: 'a' },
+      { sender: 'customer', body: 'b' },
+      { sender: 'system', body: 'x' },
+      { sender: 'human', body: 'c' },
+    ])).toEqual([
+      { role: 'user', content: 'a\nb' },
+      { role: 'assistant', content: '[Conseiller] c' },
+    ]);
+  });
+});

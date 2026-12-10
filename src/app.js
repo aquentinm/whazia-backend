@@ -1,0 +1,50 @@
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const pinoHttp = require('pino-http');
+const { rateLimit } = require('express-rate-limit');
+const config = require('./config');
+const logger = require('./logger');
+const db = require('./db/pool');
+const { requireAuth } = require('./middleware/auth');
+const { errorHandler } = require('./middleware/error');
+
+function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.use(cors({ origin: config.CORS_ORIGIN === '*' ? true : config.CORS_ORIGIN.split(',') }));
+  if (config.NODE_ENV !== 'test') app.use(pinoHttp({ logger }));
+
+  app.get('/health', async (_req, res) => {
+    try {
+      await db.query('SELECT 1');
+      res.json({ status: 'ok' });
+    } catch {
+      res.status(503).json({ status: 'db_unavailable' });
+    }
+  });
+
+  // Webhook Meta avant express.json() : il a besoin du corps brut.
+  app.use('/api/v1/webhook', require('./routes/webhook'));
+
+  app.use(express.json({ limit: '1mb' }));
+
+  const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+  app.use('/api/v1/auth', config.NODE_ENV === 'test' ? (_q, _s, n) => n() : authLimiter, require('./routes/auth'));
+
+  const api = express.Router();
+  api.use(requireAuth);
+  api.use('/agent', require('./routes/agent'));
+  api.use('/knowledge', require('./routes/knowledge'));
+  api.use('/products', require('./routes/products'));
+  api.use('/whatsapp-numbers', require('./routes/whatsapp-numbers'));
+  api.use('/conversations', require('./routes/conversations'));
+  app.use('/api/v1', api);
+
+  app.use((_req, res) => res.status(404).json({ error: 'Route introuvable' }));
+  app.use(errorHandler);
+  return app;
+}
+
+module.exports = { createApp };

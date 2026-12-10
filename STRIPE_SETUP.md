@@ -1,3 +1,5 @@
+> ⚠️ **Hors MVP.** La facturation n'est pas encore implémentée dans le code. Stripe n'ouvre pas de compte marchand en RDC ni en zone CEMAC : le moyen de paiement (Stripe via une société étrangère, CinetPay, Flutterwave, Mobile Money…) reste à décider.
+
 # Guide de configuration Stripe
 # =====================================================
 # Étape 5 — Facturation & abonnements
