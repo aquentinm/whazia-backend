@@ -37,6 +37,7 @@ function createApp() {
 
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/v1/admin', require('./routes/admin'));
+  app.use('/api/v1/sales-chat', require('./routes/sales-chat'));
 
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
   app.use('/api/v1/auth', config.NODE_ENV === 'test' ? (_q, _s, n) => n() : authLimiter, require('./routes/auth'));

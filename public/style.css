@@ -214,3 +214,35 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .feature { transition: none; } }
 .who:empty { display: none; }
 .auth-card .tab { white-space: nowrap; padding: 10px 8px; font-size: 15px; }
+
+/* ---------- Julie ---------- */
+.julie { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.julie-bubble { display: inline-flex; align-items: center; gap: 10px; padding: 14px 20px 14px 16px; border-radius: 999px; background: var(--green); color: #fff; font-size: 16px; box-shadow: 0 12px 30px -8px rgba(11,93,51,.55); transition: transform .15s, background .15s; }
+.julie-bubble:hover { background: var(--green-d); transform: translateY(-2px); }
+.julie-bubble svg { width: 24px; height: 24px; fill: #fff; }
+.julie-panel { width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 30px 70px -20px rgba(0,0,0,.4), 0 0 0 1px rgba(0,0,0,.05); }
+.julie-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--green-d); color: #fff; }
+.julie-head strong { display: block; font-size: 16px; } .julie-head small { opacity: .8; font-size: 12px; }
+.julie-avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: #f4c86b; color: #5a3d00; font-weight: 800; font-size: 18px; }
+.julie-x { margin-left: auto; background: transparent; color: #fff; font-size: 26px; line-height: 1; padding: 4px 10px; font-weight: 400; }
+.julie-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: #f3f6f4; }
+.jmsg { max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jmsg.assistant { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.jmsg.user { align-self: flex-end; background: var(--green); color: #fff; border-bottom-right-radius: 4px; }
+.jmsg.typing { color: var(--muted); font-style: italic; }
+.jmsg.error { align-self: flex-start; background: #fdecea; color: #8a1c13; }
+.julie-suggest { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; background: #f3f6f4; }
+.julie-suggest button { padding: 7px 12px; border-radius: 999px; background: #fff; color: var(--green-d); border: 1px solid #bfe3cf; font-size: 14px; font-weight: 600; }
+.julie-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.julie-form input { margin: 0; flex: 1; border-radius: 999px; padding: 11px 16px; }
+.julie-form button { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.julie-form button svg { width: 20px; height: 20px; fill: #fff; }
+.julie-note { margin: 0; padding: 0 12px 10px; font-size: 11px; color: var(--muted); text-align: center; }
+@media (max-width: 560px) {
+  .julie { right: 12px; bottom: 12px; }
+  .julie-bubble span { display: none; }
+  .julie-bubble { padding: 16px; }
+  body.julie-open .julie { left: 0; right: 0; top: 0; bottom: 0; gap: 0; }
+  body.julie-open .julie-panel { width: 100%; height: 100%; border-radius: 0; }
+  body.julie-open .julie-bubble { display: none; }
+}

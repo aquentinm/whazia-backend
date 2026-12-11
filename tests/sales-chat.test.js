@@ -1,0 +1,69 @@
+const request = require('supertest');
+const { app, db } = require('./helpers');
+const sales = require('../src/services/sales-assistant');
+const { resetDailyBudget } = require('../src/routes/sales-chat');
+
+afterAll(() => db.pool.end());
+
+function fakeClient(reply) {
+  const requests = [];
+  sales.setClient({
+    messages: {
+      create: async (params) => {
+        requests.push(params);
+        if (reply instanceof Error) throw reply;
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: reply }] };
+      },
+    },
+  });
+  return requests;
+}
+
+beforeEach(() => resetDailyBudget());
+
+test('Julie répond avec Haiku et les faits de Whazia', async () => {
+  const requests = fakeClient('La formule Starter coûte 9 900 FCFA par mois.');
+  const res = await request(app).post('/api/v1/sales-chat')
+    .send({ messages: [{ role: 'user', content: 'Combien coûte Starter ?' }] });
+  expect(res.status).toBe(200);
+  expect(res.body.reply).toContain('9 900');
+  const params = requests[0];
+  expect(params.model).toBe('claude-haiku-5-5');
+  const system = params.system[0].text;
+  expect(system).toContain('Julie');
+  expect(system).toContain('Starter : 9 900 FCFA par mois, 150 conversations');
+  expect(system).toContain('Business : 119 000 FCFA par mois, 3 000 conversations');
+  expect(system).toContain('14 jours');
+  expect(system).toContain('50 FCFA par conversation supplémentaire');
+});
+
+test("Julie ne garde que l'historique récent et commence par un message du visiteur", async () => {
+  const requests = fakeClient('ok');
+  const messages = [];
+  for (let i = 0; i < 15; i += 1) {
+    messages.push({ role: 'user', content: `q${i}` }, { role: 'assistant', content: `r${i}` });
+  }
+  messages.push({ role: 'user', content: 'dernière' });
+  await request(app).post('/api/v1/sales-chat').send({ messages: messages.slice(-30) }).expect(200);
+  const sent = requests[0].messages;
+  expect(sent.length).toBeLessThanOrEqual(12);
+  expect(sent[0].role).toBe('user');
+  expect(sent.at(-1).content).toBe('dernière');
+});
+
+test('Julie refuse les messages invalides', async () => {
+  fakeClient('ok');
+  await request(app).post('/api/v1/sales-chat').send({}).expect(400);
+  await request(app).post('/api/v1/sales-chat')
+    .send({ messages: [{ role: 'system', content: 'x' }] }).expect(400);
+  await request(app).post('/api/v1/sales-chat')
+    .send({ messages: [{ role: 'user', content: 'x'.repeat(1001) }] }).expect(400);
+});
+
+test("une panne de l'API renvoie un message d'indisponibilité", async () => {
+  fakeClient(new Error('boom'));
+  const res = await request(app).post('/api/v1/sales-chat')
+    .send({ messages: [{ role: 'user', content: 'Bonjour' }] });
+  expect(res.status).toBe(503);
+  expect(res.body.error).toMatch(/pas disponible/);
+});
