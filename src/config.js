@@ -26,6 +26,7 @@ const schema = z.object({
   AGENT_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('low'),
   AGENT_HISTORY_LIMIT: z.coerce.number().default(30),
 
+  META_APP_ID: z.string().regex(/^\d+$/).optional(),
   META_APP_SECRET: z.string().min(1),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
   META_API_VERSION: z.string().default('v23.0'),
