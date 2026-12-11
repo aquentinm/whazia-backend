@@ -276,6 +276,32 @@
     </footer>
   </div>
 
+  <!-- Julie, assistante commerciale -->
+  <div id="julie" class="julie">
+    <section id="julie-panel" class="julie-panel" role="dialog" aria-label="Discussion avec Julie" hidden>
+      <header class="julie-head">
+        <span class="julie-avatar" aria-hidden="true">J</span>
+        <div><strong>Julie</strong><small>Assistante IA de Whazia</small></div>
+        <button type="button" id="julie-close" class="julie-x" aria-label="Fermer la discussion">×</button>
+      </header>
+      <div id="julie-log" class="julie-log" aria-live="polite"></div>
+      <div id="julie-suggest" class="julie-suggest">
+        <button type="button">Comment ça marche ?</button>
+        <button type="button">Quelle formule choisir ?</button>
+        <button type="button">L'essai est-il gratuit ?</button>
+      </div>
+      <form id="julie-form" class="julie-form">
+        <input id="julie-input" name="q" maxlength="1000" autocomplete="off" placeholder="Posez votre question…" aria-label="Votre message" required>
+        <button type="submit" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button>
+      </form>
+      <p class="julie-note">Julie est une IA : ses réponses peuvent contenir des erreurs.</p>
+    </section>
+    <button type="button" id="julie-open" class="julie-bubble" aria-label="Discuter avec Julie, l'assistante de Whazia" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+      <span>Une question ?</span>
+    </button>
+  </div>
+
   <main id="app" hidden>
     <!-- Tableau de bord -->
     <div id="dash" hidden>
@@ -384,5 +410,6 @@
 
   <footer class="foot" id="app-foot" hidden><a href="/privacy">Politique de confidentialité</a></footer>
   <script src="/app.js"></script>
+  <script src="/julie.js"></script>
 </body>
 </html>

@@ -79,6 +79,7 @@
   // Page publique (présentation + connexion) ou espace marchand.
   function setView(signedInView) {
     $('#landing').hidden = signedInView; $('#nav').hidden = signedInView;
+    $('#julie').hidden = signedInView;
     $('#app').hidden = !signedInView; $('#app-foot').hidden = !signedInView;
     $('#dash').hidden = !signedInView; $('#logout').hidden = !signedInView;
     if (!signedInView) $('#who').textContent = '';
