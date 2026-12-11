@@ -2,6 +2,7 @@ const request = require('supertest');
 const { app, db } = require('./helpers');
 const sales = require('../src/services/sales-assistant');
 const { resetDailyBudget } = require('../src/routes/sales-chat');
+const config = require('../src/config');
 
 afterAll(() => db.pool.end());
 
@@ -33,7 +34,7 @@ test('Julie répond avec Haiku et les faits de Whazia', async () => {
   expect(system).toContain('Julie');
   expect(system).toContain('Starter : 9 900 FCFA par mois, 150 conversations');
   expect(system).toContain('Business : 119 000 FCFA par mois, 3 000 conversations');
-  expect(system).toContain('14 jours');
+  expect(system).toContain(`${config.TRIAL_DAYS} jours, dans la limite de ${config.TRIAL_CONVERSATIONS} conversations`);
   expect(system).toContain('50 FCFA par conversation supplémentaire');
 });
 
