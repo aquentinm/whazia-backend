@@ -62,11 +62,9 @@ ngrok http 3000
 5. Si succès : votre backend a répondu au GET avec le challenge ✅
 
 ### 3. Souscrire aux événements
-Cocher UNIQUEMENT ces champs dans "Champs du webhook" :
+Cocher ce champ dans "Champs du webhook" :
 - ✅ messages
-- ✅ message_deliveries  
-- ✅ message_reads
-Ne pas cocher les autres (inutiles et coûteux en quota)
+Les statuts (envoyé, distribué, lu) arrivent dans ce même champ.
 
 
 ## ÉTAPE E — Connecter le numéro via l'API Whazia
@@ -74,18 +72,18 @@ Ne pas cocher les autres (inutiles et coûteux en quota)
 Une fois les tokens et IDs récupérés, appeler votre API :
 
 ```bash
-curl -X POST https://votre-api.com/api/v1/merchants/whatsapp \
+curl -X POST https://votre-api.com/api/v1/whatsapp-numbers \
   -H "Authorization: Bearer <votre-jwt>" \
   -H "Content-Type: application/json" \
   -d '{
-    "phone_number": "+243810000001",
     "phone_number_id": "123456789012345",
     "waba_id": "987654321098765",
     "access_token": "EAABcde..."
   }'
 ```
 
-Cela enregistre le numéro en base et l'active.
+L'API vérifie le token auprès de Meta, abonne l'app aux webhooks du WABA
+(si `waba_id` est fourni), puis stocke le token **chiffré** en base.
 
 
 ## ÉTAPE F — Tester l'intégration complète
@@ -98,34 +96,18 @@ Cela enregistre le numéro en base et l'active.
 # Entrez votre numéro personnel → "Envoyer un message"
 ```
 
-### Test 2 : Vérifier les logs
+### Test 2 : Vérifier la conversation
 ```bash
-tail -f logs/combined.log
-# Vous devriez voir :
-# [INFO] Message envoyé à 243810000001 via 123456789012345
-# [INFO] Agent IA [merchant:uuid] — 342 tokens utilisés
-```
-
-### Test 3 : Vérifier en BDD
-```sql
--- Vérifier qu'une conversation a été créée
-SELECT * FROM conversations ORDER BY created_at DESC LIMIT 5;
-
--- Vérifier les messages
-SELECT role, content, source, sent_at 
-FROM messages 
-ORDER BY sent_at DESC 
-LIMIT 10;
+curl https://votre-api.com/api/v1/conversations -H "Authorization: Bearer <votre-jwt>"
 ```
 
 
 ## Variables .env nécessaires pour cette étape
 
 ```env
-META_APP_ID=123456789
 META_APP_SECRET=abcdef1234567890
 META_WEBHOOK_VERIFY_TOKEN=whazia_mon_token_secret_aleatoire
-META_API_VERSION=v19.0
+META_API_VERSION=v23.0
 ```
 
 
@@ -137,4 +119,5 @@ META_API_VERSION=v19.0
 | Message non reçu | Webhook pas subscrit à "messages" | Cocher "messages" dans les champs webhook |
 | Error 131030 | Numéro pas dans la liste test Meta | Ajouter le numéro dans Destinataires test |
 | Error 100 | Token expiré | Régénérer le token d'accès |
-| 200 mais pas de réponse | Quota dépassé ou agent désactivé | Vérifier subscriptions.messages_used |
+| 200 mais pas de réponse | Agent désactivé, conversation en mode humain, ou numéro non connecté | `GET /api/v1/agent` et `GET /api/v1/conversations` |
+| 401 sur POST /webhook | META_APP_SECRET incorrect | Copier l'App Secret de l'app Meta |
