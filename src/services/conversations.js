@@ -5,6 +5,7 @@ const { decrypt } = require('../lib/crypto');
 const whatsapp = require('./whatsapp');
 const agentService = require('./agent');
 const billing = require('./billing');
+const salesAssistant = require('./sales-assistant');
 
 // Sérialise le traitement par conversation (évite deux réponses IA simultanées
 // quand un client envoie plusieurs messages d'affilée). Mono-instance : à
@@ -97,7 +98,9 @@ async function runAgent(conversation, number, incomingWaMessageId) {
 
   // Abonnement : compte la conversation et met l'agent en pause si l'essai ou
   // l'abonnement est terminé (le message reste visible dans le tableau de bord).
-  const { allowed, state } = await billing.authorizeAgentReply(merchantId, conversation.id);
+  // Numéro de Whazia (Julie) : pas de quota d'abonnement.
+  const sales = salesAssistant.isSalesNumber(number);
+  const { allowed, state } = sales ? { allowed: true } : await billing.authorizeAgentReply(merchantId, conversation.id);
   if (!allowed) {
     logger.info({ merchantId, conversationId: conversation.id, status: state.status }, 'abonnement inactif : agent en pause');
     return;
@@ -129,7 +132,7 @@ async function runAgent(conversation, number, incomingWaMessageId) {
       db.query('SELECT title, content FROM knowledge_items WHERE merchant_id = $1 ORDER BY created_at', [merchantId]),
       db.query('SELECT name, description, price, currency, in_stock FROM products WHERE merchant_id = $1 ORDER BY name', [merchantId]),
     ]);
-    result = await agentService.generateReply({ merchant, agent, knowledge, products, history });
+    result = await agentService.generateReply({ merchant, agent, knowledge, products, history, sales });
   } catch (err) {
     logger.error({ err, conversationId: conversation.id }, 'erreur agent IA');
     await escalate({ conversation, number, reason: 'erreur technique IA', text: agent.handoff_message });

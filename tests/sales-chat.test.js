@@ -22,6 +22,13 @@ function fakeClient(reply) {
 
 beforeEach(() => resetDailyBudget());
 
+test('la bulle garde son appel à l\'action (bouton de la page)', () => {
+  const web = sales.buildSalesPrompt();
+  expect(web).toContain('visiteurs de la page d\'accueil');
+  expect(web).toContain('bouton « Essai gratuit » en haut de la page');
+  expect(sales.buildSalesPrompt({ channel: 'whatsapp' })).toContain('escalate_to_human');
+});
+
 test('Julie répond avec Haiku et les faits de Whazia', async () => {
   const requests = fakeClient('La formule Starter coûte 9 900 FCFA par mois.');
   const res = await request(app).post('/api/v1/sales-chat')

@@ -1,6 +1,7 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const config = require('../config');
 const logger = require('../logger');
+const salesAssistant = require('./sales-assistant');
 
 let client = null;
 const getClient = () => {
@@ -87,21 +88,25 @@ function buildMessages(history) {
  * Génère la réponse de l'agent.
  * @returns {Promise<{action: 'reply', text: string} | {action: 'escalate', text: string, reason: string} | {action: 'none'}>}
  */
-async function generateReply({ merchant, agent, knowledge, products, history }) {
+// sales : Julie sur le numéro WhatsApp de Whazia (prompt et modèle de la bulle de la page d'accueil).
+async function generateReply({ merchant, agent, knowledge, products, history, sales = false }) {
   const messages = buildMessages(history);
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { action: 'none' };
 
   const response = await getClient().beta.messages.create({
-    model: config.ANTHROPIC_MODEL,
+    model: sales ? config.SALES_CHAT_MODEL : config.ANTHROPIC_MODEL,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     output_config: { effort: config.AGENT_EFFORT },
     system: [{
       type: 'text',
-      text: buildSystemPrompt({ merchant, agent, knowledge, products }),
+      text: sales ? salesAssistant.buildSalesPrompt({ channel: 'whatsapp' }) : buildSystemPrompt({ merchant, agent, knowledge, products }),
       cache_control: { type: 'ephemeral' },
-    }],
+    }, ...(sales ? [{
+      type: 'text',
+      text: salesAssistant.turnNudge(history.filter((m) => m.sender === 'ai').length + 1),
+    }] : [])],
     tools: [ESCALATE_TOOL],
     tool_choice: { type: 'auto' },
     messages,

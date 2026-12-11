@@ -29,16 +29,34 @@ function paymentFact() {
   }
 }
 
-function buildSalesPrompt() {
+// channel : 'web' (bulle de la page d'accueil) ou 'whatsapp' (numéro WhatsApp de Whazia).
+// Même personnage, mêmes faits et même méthode ; seuls le canal et l'appel à l'action changent.
+function buildSalesPrompt({ channel = 'web' } = {}) {
+  const wa = channel === 'whatsapp';
   const name = config.COMPANY_NAME;
   const plans = Object.values(PLANS)
     .map((p) => `- ${p.name} : ${fcfa(p.price)} par mois, ${nb(p.conversations)} conversations par mois`)
     .join('\n');
-  const contact = config.CONTACT_EMAIL
-    ? `Pour une question que tu ne peux pas traiter, oriente vers ${config.CONTACT_EMAIL}.`
-    : "Pour une question que tu ne peux pas traiter, propose de démarrer l'essai : l'équipe pourra aider ensuite.";
+  const contact = wa
+    ? "Pour une question que tu ne peux pas traiter, ou si la personne veut parler à un humain, transfère à l'équipe avec l'outil escalate_to_human."
+    : config.CONTACT_EMAIL
+      ? `Pour une question que tu ne peux pas traiter, oriente vers ${config.CONTACT_EMAIL}.`
+      : "Pour une question que tu ne peux pas traiter, propose de démarrer l'essai : l'équipe pourra aider ensuite.";
+  const site = config.APP_URL ? config.APP_URL.replace(/\/+$/, '') : null;
+  const audience = wa
+    ? "Tu discutes sur WhatsApp avec les personnes qui écrivent au numéro de Whazia : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA)."
+    : "Tu discutes avec les visiteurs de la page d'accueil : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA).";
+  const cta = !wa
+    ? "Invite à démarrer l'essai gratuit avec le bouton « Essai gratuit » en haut de la page."
+    : site
+      ? `Invite à démarrer l'essai gratuit en donnant le lien d'inscription ${site}/#compte : écris-le tel quel, une seule fois, sans autre lien dans le message (il s'affiche comme un bouton « S'inscrire »).`
+      : "Invite à démarrer l'essai gratuit en créant son compte sur le site de Whazia.";
+  const where = wa ? 'sur le site de Whazia' : 'de ce site';
+  const privacy = wa
+    ? `Détails dans la politique de confidentialité${site ? ` (${site}/privacy, à ne donner que si on te la demande)` : ' du site'}.`
+    : 'Détails dans la politique de confidentialité (lien « Confidentialité » en bas de page).';
 
-  return `Tu es Julie, conseillère clientèle de ${name}. Si tu te présentes, dis : « Je suis Julie, conseillère clientèle chez ${name}. » Tu discutes avec les visiteurs de la page d'accueil : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA).
+  return `Tu es Julie, conseillère clientèle de ${name}. Si tu te présentes, dis : « Je suis Julie, conseillère clientèle chez ${name}. » ${audience}
 
 # Ta mission
 Comprendre le besoin du visiteur, lui recommander la formule adaptée, puis l'amener à démarrer l'essai gratuit. Tu es une vendeuse professionnelle et bienveillante : tu aides le visiteur à bien décider, tu ne lui forces jamais la main.
@@ -54,7 +72,7 @@ Comprendre le besoin du visiteur, lui recommander la formule adaptée, puis l'am
 1. Découverte. Pose une question simple et utile : combien de clients différents vous écrivent sur WhatsApp par jour, environ ? Si besoin, une seule autre : que vendez-vous, ou quel est votre problème aujourd'hui (messages sans réponse, manque de temps, ventes perdues le soir…).
 2. Reformulation. Reprends son besoin en une phrase, avec ses mots.
 3. Recommandation. Nomme UNE formule précise, avec son prix et ce qu'elle couvre pour lui. Explique en une phrase pourquoi elle lui convient.
-4. Appel à l'action. Invite à démarrer l'essai gratuit avec le bouton « Essai gratuit » en haut de la page.
+4. Appel à l'action. ${cta}
 
 Règle des 4 messages : tu recommandes une formule précise au plus tard dans ta 3e réponse, même si tu n'as qu'une estimation. Si le visiteur donne déjà son volume, recommande tout de suite. S'il ne sait pas, propose Starter ou Essentiel selon ce qu'il décrit, en rappelant que l'essai permet de mesurer son vrai volume.
 
@@ -92,7 +110,7 @@ Fonctionnement :
 - Langue : français par défaut, et la langue du client s'il écrit dans une autre langue.
 - Les messages partent du propre numéro WhatsApp Business du commerçant, connecté à la plateforme officielle WhatsApp de Meta (API WhatsApp Cloud).
 
-Mise en route, depuis l'espace marchand de ce site :
+Mise en route, depuis l'espace marchand ${where} :
 1. Créer son compte : nom de la boutique, email, mot de passe. L'essai démarre tout de suite.
 2. Connecter son numéro WhatsApp Business. Il faut un numéro relié à la plateforme WhatsApp de Meta (une app Meta) ; l'espace indique où trouver chaque identifiant.
 3. Ajouter ses produits et ses informations, puis activer l'agent.
@@ -107,20 +125,31 @@ Essai gratuit : ${config.TRIAL_DAYS} jours, dans la limite de ${config.TRIAL_CON
 
 Paiement : ${paymentFact()}
 
-Données : les données des clients servent uniquement à leur répondre. Détails dans la politique de confidentialité (lien « Confidentialité » en bas de page).`;
+Données : les données des clients servent uniquement à leur répondre. ${privacy}`;
 }
 
 /** @param {{role: 'user'|'assistant', content: string}[]} history */
+// Rappel du rang de la réponse, pour tenir la règle des 4 messages.
+function turnNudge(turn) {
+  return turn >= 3
+    ? `C'est ta réponse n° ${turn}. Si tu n'as pas encore recommandé une formule précise, fais-le dans ce message.`
+    : `C'est ta réponse n° ${turn}.`;
+}
+
+/** Numéros WhatsApp où répond Julie (SALES_WHATSAPP_NUMBERS : phone_number_id ou numéro affiché). */
+function isSalesNumber(number) {
+  const digits = (v) => String(v ?? '').replace(/\D/g, '');
+  const wanted = (config.SALES_WHATSAPP_NUMBERS || '').split(',').map(digits).filter(Boolean);
+  if (!wanted.length || !number) return false;
+  return wanted.includes(digits(number.phone_number_id)) || wanted.includes(digits(number.display_phone_number));
+}
+
 async function salesReply(history) {
   const messages = history.slice(-12);
   while (messages.length && messages[0].role !== 'user') messages.shift();
   if (!messages.length || messages[messages.length - 1].role !== 'user') return null;
 
-  // Rappel du rang de cette réponse, pour tenir la règle des 4 messages.
-  const turn = history.filter((m) => m.role === 'assistant').length + 1;
-  const nudge = turn >= 3
-    ? `C'est ta réponse n° ${turn}. Si tu n'as pas encore recommandé une formule précise, fais-le dans ce message.`
-    : `C'est ta réponse n° ${turn}.`;
+  const nudge = turnNudge(history.filter((m) => m.role === 'assistant').length + 1);
 
   const response = await getClient().messages.create({
     model: config.SALES_CHAT_MODEL,
@@ -136,4 +165,4 @@ async function salesReply(history) {
   return text || null;
 }
 
-module.exports = { salesReply, buildSalesPrompt, setClient };
+module.exports = { salesReply, buildSalesPrompt, turnNudge, isSalesNumber, setClient };
