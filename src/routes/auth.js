@@ -5,6 +5,7 @@ const db = require('../db/pool');
 const { validate } = require('../middleware/validate');
 const { signToken, requireAuth } = require('../middleware/auth');
 const { HttpError } = require('../lib/http-error');
+const { ensureSubscription } = require('../services/billing');
 
 const router = express.Router();
 
@@ -28,6 +29,7 @@ router.post('/register', validate(registerSchema), async (req, res) => {
     );
     if (!rows[0]) throw new HttpError(409, 'Un compte existe déjà avec cet email');
     await client.query('INSERT INTO agents (merchant_id) VALUES ($1)', [rows[0].id]);
+    await ensureSubscription(rows[0].id, client);
     return rows[0];
   });
   res.status(201).json({ token: signToken(merchant.id), merchant });

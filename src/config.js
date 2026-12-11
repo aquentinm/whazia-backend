@@ -31,9 +31,29 @@ const schema = z.object({
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
   META_API_VERSION: z.string().default('v23.0'),
   META_GRAPH_URL: z.string().default('https://graph.facebook.com'),
+
+  // Abonnements
+  TRIAL_DAYS: z.coerce.number().int().min(0).default(14),
+  TRIAL_CONVERSATIONS: z.coerce.number().int().min(0).default(50),
+  OVERAGE_PRICE: z.coerce.number().int().min(0).default(50),
+  GRACE_DAYS: z.coerce.number().int().min(0).default(3),
+  // Jeton d'accès à /admin (activation manuelle des abonnements). Absent = admin désactivé.
+  ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
+
+  // Paiement : manual (virement Mobile Money confirmé par l'admin) ou pawapay
+  PAYMENT_PROVIDER: z.enum(['manual', 'pawapay']).default('manual'),
+  MANUAL_PAYMENT_MTN: z.string().optional(),
+  MANUAL_PAYMENT_AIRTEL: z.string().optional(),
+  MANUAL_PAYMENT_NAME: z.string().optional(),
+  PAWAPAY_API_TOKEN: z.string().optional(),
+  PAWAPAY_BASE_URL: z.string().default('https://api.sandbox.pawapay.io'),
 });
 
-const parsed = schema.safeParse(process.env);
+const parsed = schema
+  .refine((c) => c.PAYMENT_PROVIDER !== 'pawapay' || c.PAWAPAY_API_TOKEN, {
+    path: ['PAWAPAY_API_TOKEN'], message: 'requis quand PAYMENT_PROVIDER=pawapay',
+  })
+  .safeParse(process.env);
 if (!parsed.success) {
   const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
   // eslint-disable-next-line no-console

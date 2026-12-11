@@ -1,0 +1,279 @@
+const request = require('supertest');
+const {
+  app, db, resetDb, registerMerchant, mockMeta, fakeClaude, textReply, inboundPayload,
+} = require('./helpers');
+const config = require('../src/config');
+const billing = require('../src/services/billing');
+const { processWebhook } = require('../src/services/conversations');
+const { normalizeCongoPhone, detectOperator } = require('../src/services/payments/phone');
+
+const ADMIN = { Authorization: 'Bearer admin_token_de_test_0123456789' };
+const DAY = billing.DAY;
+
+let merchant;
+let meta;
+
+beforeEach(async () => {
+  await resetDb();
+  config.PAYMENT_PROVIDER = 'manual';
+  meta = mockMeta();
+  merchant = await registerMerchant('Wax Shop');
+  await request(app).post('/api/v1/whatsapp-numbers').set(merchant.auth)
+    .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+  meta.calls.length = 0;
+});
+afterEach(() => meta.restore());
+afterAll(() => db.pool.end());
+
+const getBilling = async (m = merchant) => (await request(app).get('/api/v1/billing').set(m.auth)).body;
+const mid = () => merchant.merchant.id;
+
+// Ajoute n conversations facturées à une date donnée.
+async function addUsage(n, at = new Date()) {
+  await db.query(
+    `INSERT INTO usage_events (merchant_id, created_at) SELECT $1, $2 FROM generate_series(1, $3)`, [mid(), at, n],
+  );
+}
+
+async function activate(plan = 'essentiel', months = 1) {
+  const res = await request(app).post(`/api/v1/admin/merchants/${mid()}/activate`).set(ADMIN).send({ plan, months });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+describe('essai gratuit', () => {
+  test('un nouveau compte démarre en essai avec les trois formules proposées', async () => {
+    const b = await getBilling();
+    expect(b.subscription).toMatchObject({ status: 'trialing', plan: null, alert: null });
+    expect(b.subscription.usage).toMatchObject({ used: 0, included: config.TRIAL_CONVERSATIONS });
+    const ends = new Date(b.subscription.trial_ends_at) - Date.now();
+    expect(Math.round(ends / DAY)).toBe(config.TRIAL_DAYS);
+    expect(b.plans.map((p) => [p.id, p.price, p.conversations])).toEqual([
+      ['essentiel', 15000, 300], ['pro', 45000, 1000], ['business', 120000, 3000],
+    ]);
+    expect(b.plans[0].overage_price).toBe(50);
+  });
+
+  test("une conversation n'est comptée qu'une fois par 24 h", async () => {
+    fakeClaude(textReply('a'), textReply('b'), textReply('c'));
+    await processWebhook(inboundPayload({ text: 'Bonjour' }));
+    await processWebhook(inboundPayload({ text: 'Encore moi' }));
+    await processWebhook(inboundPayload({ from: '242060000002', text: 'Autre client' }));
+    expect(meta.sent()).toHaveLength(3);
+    expect((await getBilling()).subscription.usage.used).toBe(2);
+  });
+
+  test("essai terminé : l'agent se tait, le message reste visible", async () => {
+    await db.query("UPDATE subscriptions SET trial_ends_at = now() - interval '1 minute'");
+    const reqs = fakeClaude();
+    await processWebhook(inboundPayload());
+    expect(reqs).toHaveLength(0);
+    expect(meta.sent()).toHaveLength(0);
+    const convs = (await request(app).get('/api/v1/conversations').set(merchant.auth)).body;
+    expect(convs).toHaveLength(1);
+    expect((await getBilling()).subscription).toMatchObject({ status: 'trial_ended', alert: 'trial_ended' });
+  });
+
+  test("quota d'essai atteint : pas de nouvelle conversation, mais celle en cours continue", async () => {
+    fakeClaude(textReply('a'), textReply('b'), textReply('c'));
+    await processWebhook(inboundPayload({ from: '242060000001' }));
+    await addUsage(config.TRIAL_CONVERSATIONS - 1);
+    await processWebhook(inboundPayload({ from: '242060000002' }));
+    expect(meta.sent()).toHaveLength(1);
+    await processWebhook(inboundPayload({ from: '242060000001', text: 'Et la livraison ?' }));
+    expect(meta.sent()).toHaveLength(2);
+    expect((await getBilling()).subscription.alert).toBe('trial_quota_reached');
+  });
+
+  test("l'admin peut prolonger l'essai", async () => {
+    await db.query("UPDATE subscriptions SET trial_ends_at = now() - interval '1 day'");
+    const res = await request(app).post(`/api/v1/admin/merchants/${mid()}/trial`).set(ADMIN).send({ days: 7 });
+    expect(res.body.status).toBe('trialing');
+  });
+});
+
+describe('paiement manuel et activation par l’admin', () => {
+  test('demande de paiement, confirmation par l’admin, abonnement actif', async () => {
+    const checkout = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', months: 3 });
+    expect(checkout.status).toBe(201);
+    expect(checkout.body).toMatchObject({ status: 'pending', provider: 'manual', amount: 135000, plan: 'pro' });
+    expect(checkout.body.reference).toMatch(/^WZ-[A-Z0-9]{6}$/);
+    expect(checkout.body.instructions).toContain(checkout.body.reference);
+
+    const b = await getBilling();
+    expect(b.pending_payment.instructions).toContain('135');
+
+    const pending = await request(app).get('/api/v1/admin/payments?status=pending').set(ADMIN);
+    expect(pending.body).toHaveLength(1);
+    expect(pending.body[0]).toMatchObject({ merchant_name: 'Wax Shop', amount: 135000 });
+
+    const ok = await request(app).post(`/api/v1/admin/payments/${checkout.body.id}/confirm`).set(ADMIN).send({ provider_ref: 'MP2612' });
+    expect(ok.body.status).toBe('completed');
+    // Une deuxième confirmation ne prolonge pas deux fois.
+    await request(app).post(`/api/v1/admin/payments/${checkout.body.id}/confirm`).set(ADMIN).send({});
+
+    const s = (await getBilling()).subscription;
+    expect(s).toMatchObject({ status: 'active', plan: { id: 'pro', conversations: 1000 } });
+    expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(90);
+  });
+
+  test('un nouveau paiement annule le précédent en attente', async () => {
+    const a = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
+    await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' });
+    const history = (await request(app).get('/api/v1/billing/payments').set(merchant.auth)).body;
+    expect(history.map((p) => p.status)).toEqual(['pending', 'canceled']);
+    expect(history[1].id).toBe(a.body.id);
+  });
+
+  test("refus d'un paiement par l'admin", async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
+    const r = await request(app).post(`/api/v1/admin/payments/${c.body.id}/reject`).set(ADMIN).send({ reason: 'Non reçu' });
+    expect(r.body).toMatchObject({ status: 'failed', failure_reason: 'Non reçu' });
+    expect((await getBilling()).subscription.status).toBe('trialing');
+  });
+
+  test('routes admin protégées par ADMIN_TOKEN', async () => {
+    expect((await request(app).get('/api/v1/admin/merchants')).status).toBe(401);
+    expect((await request(app).get('/api/v1/admin/merchants').set({ Authorization: 'Bearer faux' })).status).toBe(401);
+    expect((await request(app).get('/api/v1/admin/merchants').set(merchant.auth)).status).toBe(401);
+    const list = await request(app).get('/api/v1/admin/merchants').set(ADMIN);
+    expect(list.body[0]).toMatchObject({ name: 'Wax Shop', status: 'trialing' });
+    expect((await request(app).get('/admin')).text).toContain('Administration');
+  });
+
+  test("un marchand ne voit pas les paiements d'un autre", async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
+    const other = await registerMerchant('Autre');
+    expect((await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(other.auth)).status).toBe(404);
+    expect((await request(app).get('/api/v1/billing/payments').set(other.auth)).body).toHaveLength(0);
+  });
+
+  test('formule inconnue refusée', async () => {
+    const res = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'gold' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('quotas et dépassement', () => {
+  test("au-delà du quota l'agent continue et le dépassement est compté", async () => {
+    await activate('essentiel');
+    await addUsage(300);
+    fakeClaude(textReply('ok'));
+    await processWebhook(inboundPayload());
+    expect(meta.sent()).toHaveLength(1);
+    const s = (await getBilling()).subscription;
+    expect(s.usage).toMatchObject({ used: 301, included: 300, overage: 1 });
+    expect(s.alert).toBe('over_quota');
+  });
+
+  test('le dépassement du cycle terminé est ajouté au renouvellement, une seule fois', async () => {
+    await activate('essentiel');
+    await addUsage(310, new Date(Date.now() + 1000));
+    const later = new Date(Date.now() + 31 * DAY);
+    const state = await billing.getState(mid(), later);
+    expect(state.usage.used).toBe(0);
+    expect(state.overage_due).toEqual({ units: 10, amount: 500 });
+
+    const p = await billing.createPayment({ merchantId: mid(), planId: 'essentiel', now: later });
+    expect(p).toMatchObject({ amount: 15500, overage_units: 10, overage_amount: 500, plan_amount: 15000 });
+    await billing.completePayment(p.id, { now: later });
+    expect((await billing.getState(mid(), later)).overage_due.units).toBe(0);
+  });
+
+  test('renouvellement anticipé : la durée s’ajoute à la date de fin', async () => {
+    const first = await activate('essentiel');
+    await activate('essentiel');
+    const s = (await getBilling()).subscription;
+    expect(new Date(s.paid_until) - new Date(first.subscription.paid_until)).toBe(30 * DAY);
+  });
+
+  test("échu : sursis de quelques jours, puis l'agent s'arrête", async () => {
+    await activate('essentiel');
+    await db.query("UPDATE subscriptions SET paid_until = now() - interval '1 day'");
+    fakeClaude(textReply('ok'), textReply('ok'));
+    await processWebhook(inboundPayload({ from: '242060000001' }));
+    expect(meta.sent()).toHaveLength(1);
+    expect((await getBilling()).subscription.status).toBe('past_due');
+
+    await db.query('UPDATE subscriptions SET paid_until = now() - make_interval(days => $1 + 1)', [config.GRACE_DAYS]);
+    await processWebhook(inboundPayload({ from: '242060000002' }));
+    expect(meta.sent()).toHaveLength(1);
+    expect((await getBilling()).subscription).toMatchObject({ status: 'expired', alert: 'expired' });
+
+    // Réactivation : nouveau cycle à partir d'aujourd'hui.
+    await activate('pro');
+    const s = (await getBilling()).subscription;
+    expect(s).toMatchObject({ status: 'active', plan: { id: 'pro' } });
+    expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(30);
+  });
+});
+
+describe('pawaPay (Mobile Money)', () => {
+  let calls;
+  let depositStatus;
+  beforeEach(() => {
+    meta.restore();
+    config.PAYMENT_PROVIDER = 'pawapay';
+    config.PAWAPAY_API_TOKEN = 'pawapay_test_token';
+    calls = [];
+    depositStatus = 'PROCESSING';
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ url: String(url), method: opts.method, body, headers: opts.headers });
+      if (opts.method === 'POST') return json({ depositId: body.depositId, status: 'ACCEPTED', created: new Date().toISOString() });
+      const id = String(url).split('/').pop();
+      return json({ status: 'FOUND', data: { depositId: id, status: depositStatus, providerTransactionId: 'MTN123' } });
+    });
+    meta = { restore: () => spy.mockRestore() };
+  });
+
+  test('paiement MTN : demande envoyée au téléphone, callback vérifié, abonnement actif', async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth)
+      .send({ plan: 'essentiel', phone: '06 123 45 67' });
+    expect(c.status).toBe(201);
+    expect(c.body).toMatchObject({ status: 'pending', provider: 'pawapay', operator: 'mtn', phone: '242061234567' });
+    const deposit = calls[0];
+    expect(deposit.url).toBe('https://api.sandbox.pawapay.io/v2/deposits');
+    expect(deposit.headers.Authorization).toBe('Bearer pawapay_test_token');
+    expect(deposit.body).toMatchObject({
+      depositId: c.body.id, amount: '15000', currency: 'XAF',
+      payer: { type: 'MMO', accountDetails: { phoneNumber: '242061234567', provider: 'MTN_MOMO_COG' } },
+    });
+
+    // Tant que pawaPay n'a pas confirmé, rien n'est activé (même si le callback ment).
+    await request(app).post('/api/v1/payments/callback/pawapay').send({ depositId: c.body.id, status: 'COMPLETED' });
+    expect((await getBilling()).subscription.status).toBe('trialing');
+
+    depositStatus = 'COMPLETED';
+    await request(app).post('/api/v1/payments/callback/pawapay').send({ depositId: c.body.id, status: 'COMPLETED' });
+    await new Promise((r) => { setTimeout(r, 100); });
+    expect(calls.at(-1).url).toBe(`https://api.sandbox.pawapay.io/v2/deposits/${c.body.id}`);
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'essentiel' } });
+  });
+
+  test('paiement Airtel refusé : statut échoué visible par le marchand', async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth)
+      .send({ plan: 'pro', phone: '+242 05 062 1003' });
+    expect(c.body.operator).toBe('airtel');
+    expect(calls[0].body.payer.accountDetails.provider).toBe('AIRTEL_COG');
+    depositStatus = 'FAILED';
+    const p = await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(merchant.auth);
+    expect(p.body.status).toBe('failed');
+  });
+
+  test('numéro obligatoire et valide', async () => {
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '123' })).status).toBe(400);
+  });
+});
+
+test('numéros Mobile Money du Congo-Brazzaville', () => {
+  expect(normalizeCongoPhone('06 123 45 67')).toBe('242061234567');
+  expect(normalizeCongoPhone('+242 05 062 1003')).toBe('242050621003');
+  expect(normalizeCongoPhone('00242 04 444 44 44')).toBe('242044444444');
+  expect(normalizeCongoPhone('243 81 000 0001')).toBeNull();
+  expect(detectOperator('242061234567')).toBe('mtn');
+  expect(detectOperator('242050621003')).toBe('airtel');
+  expect(detectOperator('242044444444')).toBe('airtel');
+});

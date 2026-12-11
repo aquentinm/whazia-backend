@@ -9,8 +9,8 @@ main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
 .card.narrow { max-width: 420px; margin: 40px auto; }
 h2 { font-size: 18px; margin: 0 0 12px; }
 label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
-input, textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; font-weight: 400; border: 1px solid #cfd6da; border-radius: 8px; }
-input:focus, textarea:focus { outline: 2px solid var(--green); border-color: transparent; }
+input, textarea, select { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; font-weight: 400; border: 1px solid #cfd6da; border-radius: 8px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--green); border-color: transparent; }
 .switch { display: flex; align-items: center; gap: 8px; }
 .switch input { width: auto; margin: 0; }
 button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 8px; background: var(--green); color: #fff; cursor: pointer; }
@@ -37,3 +37,19 @@ details summary { cursor: pointer; font-weight: 600; color: var(--green); margin
 .doc h1 { font-size: 26px; } .doc h2 { margin-top: 28px; }
 .fix { border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 12px; }
 .diag { background: var(--bg); border-radius: 8px; padding: 12px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+.banner { padding: 12px 16px; border-radius: 8px; margin-bottom: 12px; background: #fff4e5; color: #7a4100; font-size: 14px; }
+.banner.bad { background: #fdecea; color: #8a1c13; }
+.status { margin: 0 0 8px; }
+.meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+.meter div { height: 100%; width: 0; background: var(--green); transition: width .3s; }
+.meter div.over { background: #d97706; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.plan { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; cursor: pointer; font-weight: 400; }
+.plan input { display: inline; width: auto; margin: 0 6px 0 0; }
+.plan:has(input:checked) { border-color: var(--green); outline: 2px solid var(--green); }
+.plan .price { font-size: 18px; font-weight: 700; margin-top: 4px; }
+.total { font-weight: 600; }
+table.admin { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.admin td, table.admin th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.admin select, table.admin input { display: inline-block; width: auto; padding: 6px; margin: 2px; }
+table.admin button { padding: 6px 10px; margin: 2px; }

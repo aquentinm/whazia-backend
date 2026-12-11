@@ -28,6 +28,7 @@ Client WhatsApp ──► Meta Cloud API ──► POST /api/v1/webhook/whatsapp
 ## Pages web
 
 - `/` : espace marchand (inscription, connexion du numéro WhatsApp, consignes de l'agent, FAQ, catalogue).
+- `/admin` : administration (paiements en attente, activation manuelle, prolongation d'essai). Protégée par `ADMIN_TOKEN`.
 - `/privacy` : politique de confidentialité publique, à donner à Meta (URL de confidentialité, et `/privacy#suppression` pour la suppression des données). Renseigner `CONTACT_EMAIL`.
 
 ## Stack
@@ -70,12 +71,32 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 | GET | `/api/v1/conversations/:id` | Détail + historique |
 | POST | `/api/v1/conversations/:id/messages` | Réponse d'un conseiller (prend la main) |
 | POST | `/api/v1/conversations/:id/escalate` · `/handback` · `/resolve` | Changer de mode |
+| GET | `/api/v1/billing` | Abonnement, consommation, formules, paiement en attente |
+| POST | `/api/v1/billing/checkout` | Payer une formule (`plan`, `months`, `phone`, `operator`) |
+| GET | `/api/v1/billing/payments[/:id]` | Historique / statut d'un paiement |
 | GET / POST | `/api/v1/webhook/whatsapp` | Webhook Meta |
+| POST | `/api/v1/payments/callback/pawapay` | Callback pawaPay (statut relu auprès de l'API) |
+| GET / POST | `/api/v1/admin/...` | Admin (`Authorization: Bearer ADMIN_TOKEN`) : `merchants`, `payments`, `payments/:id/confirm`, `payments/:id/reject`, `merchants/:id/activate`, `merchants/:id/trial` |
+
+## Abonnements
+
+| Formule | Prix / mois | Conversations incluses |
+|---|---|---|
+| Essentiel | 15 000 FCFA | 300 |
+| Pro | 45 000 FCFA | 1 000 |
+| Business | 120 000 FCFA | 3 000 |
+
+- **Conversation facturable** : un client à qui l'agent répond, comptée une fois par tranche de 24 h.
+- **Essai** : `TRIAL_DAYS` jours (14) et `TRIAL_CONVERSATIONS` conversations (50), sans moyen de paiement. Ensuite l'agent se met en pause ; les messages restent visibles et le marchand peut répondre lui-même.
+- **Dépassement** : l'agent ne s'arrête pas. Chaque conversation au-delà du quota coûte `OVERAGE_PRICE` (50 FCFA) et s'ajoute au renouvellement suivant. Alertes à 80 % et 100 % dans l'espace marchand.
+- **Cycles** de 30 jours. Échéance dépassée : sursis de `GRACE_DAYS` jours (3), puis pause de l'agent.
+- **Paiement** (`src/services/payments/`) : interface commune, deux prestataires.
+  - `manual` (par défaut) : le marchand envoie l'argent par MTN MoMo / Airtel Money au numéro `MANUAL_PAYMENT_*` avec une référence `WZ-XXXXXX` ; l'admin confirme dans `/admin`.
+  - `pawapay` : demande de paiement envoyée directement sur le téléphone du client (MTN `MTN_MOMO_COG`, Airtel `AIRTEL_COG`). Le callback n'est jamais cru sur parole : le statut est relu via `GET /v2/deposits/:id`. Passer en production : `PAWAPAY_BASE_URL=https://api.pawapay.io` et le jeton de production.
 
 ## Hors MVP (prochaines étapes)
 
 - Suivi des conversations dans l'espace marchand.
-- Facturation : moyen de paiement à choisir (voir `STRIPE_SETUP.md`).
 - Notification du marchand lors d'une escalade (email/WhatsApp).
 - Embedded Signup Meta (connexion du numéro en un clic au lieu du token manuel).
 - Messages modèles (templates) pour recontacter un client après 24 h.
