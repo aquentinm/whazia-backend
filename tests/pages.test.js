@@ -10,6 +10,7 @@ test("la page d'accueil présente Whazia et sert l'espace marchand", async () =>
   expect(res.text).toContain('id="register-form"');
   expect(res.text).toContain('id="login-form"');
   expect(res.text).toContain('id="dash"');
+  expect(res.text).toContain('id="conversations"');
   expect((await request(app).get('/app.js')).status).toBe(200);
 });
 

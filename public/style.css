@@ -332,3 +332,12 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 
 .nav a { white-space: nowrap; }
 @media (max-width: 370px) { .nav-link[data-auth] { display: none; } }
+
+/* Conversations WhatsApp (espace marchand) */
+.convs li { display: block; }
+.convs details summary { cursor: pointer; list-style: none; }
+.convs details summary::-webkit-details-marker { display: none; }
+.convs .thread { margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.convs .msg { max-width: 85%; padding: 6px 10px; border-radius: 10px; font-size: 14px; white-space: pre-line; background: #f1f3f5; }
+.convs .msg.out { align-self: flex-end; background: #dcf8c6; }
+.convs .msg small { display: block; color: var(--muted); font-size: 12px; }
