@@ -3,10 +3,13 @@ const { app, db } = require('./helpers');
 
 afterAll(() => db.pool.end());
 
-test("la page d'accueil sert l'espace marchand", async () => {
+test("la page d'accueil présente Whazia et sert l'espace marchand", async () => {
   const res = await request(app).get('/');
   expect(res.status).toBe(200);
-  expect(res.text).toContain('Espace marchand');
+  expect(res.text).toContain('id="landing"');
+  expect(res.text).toContain('id="register-form"');
+  expect(res.text).toContain('id="login-form"');
+  expect(res.text).toContain('id="dash"');
   expect((await request(app).get('/app.js')).status).toBe(200);
 });
 
