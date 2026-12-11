@@ -43,10 +43,10 @@
         <ul id="numbers" class="list"></ul>
         <details id="number-box">
           <summary>Connecter un numéro</summary>
-          <p class="hint">Ces trois valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
+          <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
           <form id="number-form">
             <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
-            <label>Identifiant du compte WhatsApp Business (WABA ID) <input name="waba_id" inputmode="numeric" required></label>
+            <label>Identifiant du compte WhatsApp Business (WABA ID) — facultatif, retrouvé automatiquement <input name="waba_id" inputmode="numeric"></label>
             <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
             <button type="submit">Connecter</button>
           </form>
