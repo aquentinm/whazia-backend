@@ -35,7 +35,10 @@ test('Julie répond avec Haiku et les faits de Whazia', async () => {
   expect(system).toContain('Starter : 9 900 FCFA par mois, 150 conversations');
   expect(system).toContain('Business : 119 000 FCFA par mois, 3 000 conversations');
   expect(system).toContain(`${config.TRIAL_DAYS} jours, dans la limite de ${config.TRIAL_CONVERSATIONS} conversations`);
-  expect(system).toContain('50 FCFA par conversation supplémentaire');
+  expect(system).toContain('Au-delà du forfait : 50 FCFA par conversation');
+  expect(system).toContain('au plus tard dans ta 3e réponse');
+  expect(system).toContain('relance');
+  expect(params.messages.at(-1)).toEqual({ role: 'system', content: 'C\'est ta réponse n° 1.' });
 });
 
 test("Julie ne garde que l'historique récent et commence par un message du visiteur", async () => {
@@ -49,7 +52,10 @@ test("Julie ne garde que l'historique récent et commence par un message du visi
   const sent = requests[0].messages;
   expect(sent.length).toBeLessThanOrEqual(12);
   expect(sent[0].role).toBe('user');
-  expect(sent.at(-1).content).toBe('dernière');
+  const visitor = sent.filter((m) => m.role !== 'system');
+  expect(visitor.at(-1).content).toBe('dernière');
+  expect(sent.at(-1).role).toBe('system');
+  expect(sent.at(-1).content).toMatch(/recommandé une formule précise/);
 });
 
 test('Julie refuse les messages invalides', async () => {
@@ -67,4 +73,17 @@ test("une panne de l'API renvoie un message d'indisponibilité", async () => {
     .send({ messages: [{ role: 'user', content: 'Bonjour' }] });
   expect(res.status).toBe(503);
   expect(res.body.error).toMatch(/pas disponible/);
+});
+
+test('Julie doit recommander une formule dès sa 3e réponse', async () => {
+  const requests = fakeClient('ok');
+  const history = [
+    { role: 'user', content: 'Bonjour' },
+    { role: 'assistant', content: 'Bonjour ! Combien de clients vous écrivent par jour ?' },
+    { role: 'user', content: 'Je ne sais pas trop' },
+    { role: 'assistant', content: 'Que vendez-vous ?' },
+    { role: 'user', content: 'Des pagnes' },
+  ];
+  await request(app).post('/api/v1/sales-chat').send({ messages: history }).expect(200);
+  expect(requests[0].messages.at(-1).content).toBe("C'est ta réponse n° 3. Si tu n'as pas encore recommandé une formule précise, fais-le dans ce message.");
 });
