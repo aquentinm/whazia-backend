@@ -82,16 +82,20 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 
 | Formule | Prix / mois | Conversations incluses |
 |---|---|---|
-| Essentiel | 15 000 FCFA | 300 |
-| Pro | 45 000 FCFA | 1 000 |
-| Business | 120 000 FCFA | 3 000 |
+| Starter | 9 900 FCFA | 150 |
+| Essentiel | 19 900 FCFA | 400 |
+| Pro | 49 900 FCFA | 1 000 |
+| Business | 119 000 FCFA | 3 000 |
+
+Prix, quotas et liens GoesPay : `src/services/billing-plans.js`.
 
 - **Conversation facturable** : un client à qui l'agent répond, comptée une fois par tranche de 24 h.
 - **Essai** : `TRIAL_DAYS` jours (14) et `TRIAL_CONVERSATIONS` conversations (50), sans moyen de paiement. Ensuite l'agent se met en pause ; les messages restent visibles et le marchand peut répondre lui-même.
 - **Dépassement** : l'agent ne s'arrête pas. Chaque conversation au-delà du quota coûte `OVERAGE_PRICE` (50 FCFA) et s'ajoute au renouvellement suivant. Alertes à 80 % et 100 % dans l'espace marchand.
 - **Cycles** de 30 jours. Échéance dépassée : sursis de `GRACE_DAYS` jours (3), puis pause de l'agent.
 - **Paiement** (`src/services/payments/`) : interface commune, deux prestataires.
-  - `manual` (par défaut) : le marchand envoie l'argent par MTN MoMo / Airtel Money au numéro `MANUAL_PAYMENT_*` avec une référence `WZ-XXXXXX` ; l'admin confirme dans `/admin`.
+  - `goespay` (par défaut) : un bouton « Payer » par formule ouvre son lien GoesPay (montant fixe, 1 mois ; le dépassement éventuel reste dû à part). GoesPay ne publie ni API ni webhook : l'admin confirme la réception dans `/admin`.
+  - `manual` : le marchand envoie l'argent par MTN MoMo / Airtel Money au numéro `MANUAL_PAYMENT_*` avec une référence `WZ-XXXXXX` ; l'admin confirme dans `/admin`.
   - `pawapay` : demande de paiement envoyée directement sur le téléphone du client (MTN `MTN_MOMO_COG`, Airtel `AIRTEL_COG`). Le callback n'est jamais cru sur parole : le statut est relu via `GET /v2/deposits/:id`. Passer en production : `PAWAPAY_BASE_URL=https://api.pawapay.io` et le jeton de production.
 
 ## Hors MVP (prochaines étapes)

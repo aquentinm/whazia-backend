@@ -46,13 +46,14 @@
         <p id="sub-usage" class="hint"></p>
         <div id="pending-box" class="fix" hidden>
           <p id="pending-text"></p>
+          <a id="pending-link" class="button" target="_blank" rel="noopener" hidden>Payer</a>
           <button type="button" id="pending-refresh">Vérifier le paiement</button>
         </div>
         <details id="plans-box">
           <summary>Choisir ou renouveler une formule</summary>
           <form id="checkout-form">
             <div id="plans" class="plans"></div>
-            <label>Durée
+            <label id="months-field">Durée
               <select name="months">
                 <option value="1">1 mois</option><option value="3">3 mois</option>
                 <option value="6">6 mois</option><option value="12">12 mois</option>
@@ -65,7 +66,7 @@
               </label>
             </div>
             <p id="checkout-total" class="total"></p>
-            <button type="submit">Payer</button>
+            <button type="submit" id="checkout-submit">Payer</button>
           </form>
         </details>
         <details>

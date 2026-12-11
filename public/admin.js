@@ -1,7 +1,7 @@
 (() => {
   const $ = (sel) => document.querySelector(sel);
   let token = sessionStorage.getItem('whazia_admin');
-  const PLANS = ['essentiel', 'pro', 'business'];
+  const PLANS = ['starter', 'essentiel', 'pro', 'business'];
   const STATUS = { trialing: 'essai', trial_ended: 'essai terminé', active: 'actif', past_due: 'échu (sursis)', expired: 'expiré' };
 
   function toast(msg, isError = false) {

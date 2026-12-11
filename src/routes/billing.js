@@ -18,7 +18,7 @@ async function pendingPayment(merchantId) {
   if (!p) return null;
   const provider = payments.byName(p.provider);
   const res = provider?.instructions ? provider.instructions(p) : null;
-  return { ...p, instructions: res };
+  return { ...p, instructions: res, payment_url: provider?.paymentUrl ? provider.paymentUrl(p) : null };
 }
 
 router.get('/', async (req, res) => {
@@ -27,6 +27,7 @@ router.get('/', async (req, res) => {
     subscription: billing.publicState(state),
     plans: billing.publicPlans(),
     payment_provider: config.PAYMENT_PROVIDER,
+    fixed_amount: Boolean(payments.current().fixedAmount),
     pending_payment: await pendingPayment(req.merchantId),
   });
 });
@@ -59,7 +60,9 @@ router.post('/checkout', validate(checkoutSchema), async (req, res) => {
     merchantId: req.merchantId, planId: plan, months, phone, operator, provider,
   });
   const out = Object.fromEntries(billing.PAYMENT_FIELDS.split(',').map((f) => f.trim()).map((f) => [f, payment[f]]));
-  res.status(201).json({ ...out, instructions: payment.instructions });
+  res.status(201).json({
+    ...out, instructions: payment.instructions, payment_url: provider.paymentUrl ? provider.paymentUrl(payment) : null,
+  });
 });
 
 router.get('/payments', async (req, res) => {

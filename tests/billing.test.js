@@ -49,7 +49,7 @@ describe('essai gratuit', () => {
     const ends = new Date(b.subscription.trial_ends_at) - Date.now();
     expect(Math.round(ends / DAY)).toBe(config.TRIAL_DAYS);
     expect(b.plans.map((p) => [p.id, p.price, p.conversations])).toEqual([
-      ['essentiel', 15000, 300], ['pro', 45000, 1000], ['business', 120000, 3000],
+      ['starter', 9900, 150], ['essentiel', 19900, 400], ['pro', 49900, 1000], ['business', 119000, 3000],
     ]);
     expect(b.plans[0].overage_price).toBe(50);
   });
@@ -96,16 +96,16 @@ describe('paiement manuel et activation par l’admin', () => {
   test('demande de paiement, confirmation par l’admin, abonnement actif', async () => {
     const checkout = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', months: 3 });
     expect(checkout.status).toBe(201);
-    expect(checkout.body).toMatchObject({ status: 'pending', provider: 'manual', amount: 135000, plan: 'pro' });
+    expect(checkout.body).toMatchObject({ status: 'pending', provider: 'manual', amount: 149700, plan: 'pro' });
     expect(checkout.body.reference).toMatch(/^WZ-[A-Z0-9]{6}$/);
     expect(checkout.body.instructions).toContain(checkout.body.reference);
 
     const b = await getBilling();
-    expect(b.pending_payment.instructions).toContain('135');
+    expect(b.pending_payment.instructions).toContain('149');
 
     const pending = await request(app).get('/api/v1/admin/payments?status=pending').set(ADMIN);
     expect(pending.body).toHaveLength(1);
-    expect(pending.body[0]).toMatchObject({ merchant_name: 'Wax Shop', amount: 135000 });
+    expect(pending.body[0]).toMatchObject({ merchant_name: 'Wax Shop', amount: 149700 });
 
     const ok = await request(app).post(`/api/v1/admin/payments/${checkout.body.id}/confirm`).set(ADMIN).send({ provider_ref: 'MP2612' });
     expect(ok.body.status).toBe('completed');
@@ -157,25 +157,25 @@ describe('paiement manuel et activation par l’admin', () => {
 describe('quotas et dépassement', () => {
   test("au-delà du quota l'agent continue et le dépassement est compté", async () => {
     await activate('essentiel');
-    await addUsage(300);
+    await addUsage(400);
     fakeClaude(textReply('ok'));
     await processWebhook(inboundPayload());
     expect(meta.sent()).toHaveLength(1);
     const s = (await getBilling()).subscription;
-    expect(s.usage).toMatchObject({ used: 301, included: 300, overage: 1 });
+    expect(s.usage).toMatchObject({ used: 401, included: 400, overage: 1 });
     expect(s.alert).toBe('over_quota');
   });
 
   test('le dépassement du cycle terminé est ajouté au renouvellement, une seule fois', async () => {
     await activate('essentiel');
-    await addUsage(310, new Date(Date.now() + 1000));
+    await addUsage(410, new Date(Date.now() + 1000));
     const later = new Date(Date.now() + 31 * DAY);
     const state = await billing.getState(mid(), later);
     expect(state.usage.used).toBe(0);
     expect(state.overage_due).toEqual({ units: 10, amount: 500 });
 
     const p = await billing.createPayment({ merchantId: mid(), planId: 'essentiel', now: later });
-    expect(p).toMatchObject({ amount: 15500, overage_units: 10, overage_amount: 500, plan_amount: 15000 });
+    expect(p).toMatchObject({ amount: 20400, overage_units: 10, overage_amount: 500, plan_amount: 19900 });
     await billing.completePayment(p.id, { now: later });
     expect((await billing.getState(mid(), later)).overage_due.units).toBe(0);
   });
@@ -208,6 +208,36 @@ describe('quotas et dépassement', () => {
   });
 });
 
+describe('liens de paiement GoesPay', () => {
+  beforeEach(() => { config.PAYMENT_PROVIDER = 'goespay'; });
+
+  test('chaque formule renvoie vers son lien ; confirmation par l’admin', async () => {
+    const b = await getBilling();
+    expect(b).toMatchObject({ payment_provider: 'goespay', fixed_amount: true });
+    expect(b.plans.find((p) => p.id === 'starter').payment_url).toBe('https://goespay.io/pay/ZGXDSMM2');
+
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', months: 6 });
+    expect(c.body).toMatchObject({
+      status: 'pending', provider: 'goespay', amount: 9900, months: 1, payment_url: 'https://goespay.io/pay/ZGXDSMM2',
+    });
+    expect(c.body.instructions).toContain(c.body.reference);
+    expect((await getBilling()).pending_payment.payment_url).toBe('https://goespay.io/pay/ZGXDSMM2');
+
+    await request(app).post(`/api/v1/admin/payments/${c.body.id}/confirm`).set(ADMIN).send({});
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter', conversations: 150 } });
+  });
+
+  test('montant fixe : le dépassement reste dû et n’est pas marqué comme réglé', async () => {
+    await activate('essentiel');
+    await addUsage(410, new Date(Date.now() + 1000));
+    const later = new Date(Date.now() + 31 * DAY);
+    const p = await billing.createPayment({ merchantId: mid(), planId: 'essentiel', now: later });
+    expect(p).toMatchObject({ amount: 19900, overage_units: 0 });
+    await billing.completePayment(p.id, { now: later });
+    expect((await billing.getState(mid(), later)).overage_due.units).toBe(10);
+  });
+});
+
 describe('pawaPay (Mobile Money)', () => {
   let calls;
   let depositStatus;
@@ -237,7 +267,7 @@ describe('pawaPay (Mobile Money)', () => {
     expect(deposit.url).toBe('https://api.sandbox.pawapay.io/v2/deposits');
     expect(deposit.headers.Authorization).toBe('Bearer pawapay_test_token');
     expect(deposit.body).toMatchObject({
-      depositId: c.body.id, amount: '15000', currency: 'XAF',
+      depositId: c.body.id, amount: '19900', currency: 'XAF',
       payer: { type: 'MMO', accountDetails: { phoneNumber: '242061234567', provider: 'MTN_MOMO_COG' } },
     });
 
