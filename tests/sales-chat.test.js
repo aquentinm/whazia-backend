@@ -31,7 +31,7 @@ test('Julie répond avec Haiku et les faits de Whazia', async () => {
   const params = requests[0];
   expect(params.model).toBe('claude-haiku-5-5');
   const system = params.system[0].text;
-  expect(system).toContain('Julie');
+  expect(system).toContain('Julie, conseillère clientèle de Whazia');
   expect(system).toContain('Starter : 9 900 FCFA par mois, 150 conversations');
   expect(system).toContain('Business : 119 000 FCFA par mois, 3 000 conversations');
   expect(system).toContain(`${config.TRIAL_DAYS} jours, dans la limite de ${config.TRIAL_CONVERSATIONS} conversations`);

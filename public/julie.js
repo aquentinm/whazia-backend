@@ -2,7 +2,7 @@
 (() => {
   const $ = (sel) => document.querySelector(sel);
   const KEY = 'whazia_julie';
-  const WELCOME = "Bonjour, je suis Julie, l'assistante de Whazia. Posez-moi vos questions sur le fonctionnement, les formules ou l'essai gratuit.";
+  const WELCOME = "Bonjour, je suis Julie, conseillère clientèle chez Whazia. Posez-moi vos questions sur le fonctionnement, les formules ou l'essai gratuit.";
   const panel = $('#julie-panel');
   const log = $('#julie-log');
   const input = $('#julie-input');
