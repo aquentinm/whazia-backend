@@ -255,12 +255,13 @@
     const alert = s.alert && ALERTS[s.alert];
     $('#sub-banner').hidden = !alert;
     if (alert) { $('#sub-banner').className = `banner ${alert[0]}`; $('#sub-banner').textContent = alert[1]; }
-    $('#momo-fields').hidden = billingData.payment_provider !== 'pawapay';
+    $('#momo-fields').hidden = !billingData.needs_phone;
+    $('#operator-field').hidden = billingData.payment_provider !== 'pawapay';
     $('#months-field').hidden = billingData.fixed_amount;
     $('#checkout-submit').hidden = billingData.fixed_amount;
     $('#checkout-total').hidden = billingData.fixed_amount;
     if (billingData.fixed_amount) $('#checkout-form').months.value = '1';
-    $('#checkout-form').phone.required = billingData.payment_provider === 'pawapay';
+    $('#checkout-form').phone.required = billingData.needs_phone;
     renderPlans(billingData.plans, s.plan && s.plan.id);
     updateTotal();
     $('#plans-box').open = ['trial_ended', 'expired', 'past_due'].includes(s.status) && !billingData.pending_payment;
@@ -277,11 +278,17 @@
 
   // Ouvre l'onglet tout de suite (sinon le navigateur bloque la fenêtre), puis y charge le lien.
   async function payWithLink(planId) {
+    const phone = $('#checkout-form').phone.value.trim();
+    if (billingData.needs_phone && !phone) {
+      $('#checkout-form').phone.focus();
+      throw new Error('Indiquez votre numéro de téléphone avant de payer.');
+    }
     const tab = window.open('', '_blank');
     let p;
     try {
-      p = await api('POST', '/billing/checkout', { plan: planId });
+      p = await api('POST', '/billing/checkout', { plan: planId, ...(phone ? { phone } : {}) });
     } catch (err) { if (tab) tab.close(); throw err; }
+    if (p.status === 'failed') { if (tab) tab.close(); await loadBilling(); throw new Error(p.failure_reason || 'Paiement refusé'); }
     if (tab && p.payment_url) { tab.opener = null; tab.location.href = p.payment_url; }
     await loadBilling();
     $('#plans-box').open = false;

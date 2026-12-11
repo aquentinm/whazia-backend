@@ -136,12 +136,12 @@ function newReference() {
 }
 
 const PAYMENT_FIELDS = `id, reference, plan, months, plan_amount, overage_units, overage_amount, amount, currency,
-  provider, phone, operator, status, failure_reason, created_at, completed_at`;
+  provider, provider_ref, checkout_url, phone, operator, status, failure_reason, created_at, completed_at`;
 
 // Crée un paiement (formule × mois + dépassements non facturés) et le lance chez le prestataire.
 async function createPayment({
   merchantId, planId, months = 1, phone = null, operator = null, provider = payments.current(), note = null,
-  amountOverride = null, now = new Date(),
+  amountOverride = null, customer = null, now = new Date(),
 }) {
   const plan = PLANS[planId];
   if (!plan) throw new HttpError(400, 'Formule inconnue');
@@ -165,15 +165,16 @@ async function createPayment({
 
   let result;
   try {
-    result = await provider.initiate({ payment, phone, operator });
+    result = await provider.initiate({ payment, phone, operator, customer });
   } catch (err) {
     logger.error({ err: err.message, paymentId: payment.id }, 'paiement : initiation échouée');
     result = { status: 'failed', failureReason: 'Le service de paiement est indisponible, réessayez plus tard.' };
   }
   const { rows: [updated] } = await db.query(
-    `UPDATE payments SET status = $2, provider_ref = COALESCE($3, provider_ref), failure_reason = $4
+    `UPDATE payments SET status = $2, provider_ref = COALESCE($3, provider_ref), failure_reason = $4,
+       checkout_url = $5
      WHERE id = $1 RETURNING *`,
-    [payment.id, result.status, result.providerRef ?? null, result.failureReason ?? null],
+    [payment.id, result.status, result.providerRef ?? null, result.failureReason ?? null, result.checkoutUrl ?? null],
   );
   return { ...updated, instructions: result.instructions ?? null };
 }
@@ -225,8 +226,10 @@ async function failPayment(paymentId, reason) {
 }
 
 // Interroge le prestataire pour un paiement en attente (ne fait jamais confiance au seul callback).
-async function refreshPayment(payment) {
-  if (payment.status !== 'pending') return payment;
+// anyStatus : une vente échouée ou abandonnée peut aboutir plus tard (Chariow).
+// throwOnError : laisse remonter l'erreur pour que le webhook soit renvoyé.
+async function refreshPayment(payment, { anyStatus = false, throwOnError = false } = {}) {
+  if (payment.status === 'completed' || (!anyStatus && payment.status !== 'pending')) return payment;
   const provider = payments.byName(payment.provider);
   if (!provider?.fetchStatus) return payment;
   let res;
@@ -234,6 +237,7 @@ async function refreshPayment(payment) {
     res = await provider.fetchStatus(payment);
   } catch (err) {
     logger.warn({ err: err.message, paymentId: payment.id }, 'paiement : statut indisponible');
+    if (throwOnError) throw err;
     return payment;
   }
   if (res.status === 'completed') return completePayment(payment.id, { providerRef: res.providerRef });

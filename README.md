@@ -75,6 +75,7 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 | POST | `/api/v1/billing/checkout` | Payer une formule (`plan`, `months`, `phone`, `operator`) |
 | GET | `/api/v1/billing/payments[/:id]` | Historique / statut d'un paiement |
 | GET / POST | `/api/v1/webhook/whatsapp` | Webhook Meta |
+| POST | `/api/v1/payments/callback/chariow` | Pulse Chariow (signature vérifiée, vente relue auprès de l'API) |
 | POST | `/api/v1/payments/callback/pawapay` | Callback pawaPay (statut relu auprès de l'API) |
 | GET / POST | `/api/v1/admin/...` | Admin (`Authorization: Bearer ADMIN_TOKEN`) : `merchants`, `payments`, `payments/:id/confirm`, `payments/:id/reject`, `merchants/:id/activate`, `merchants/:id/trial` |
 
@@ -95,6 +96,7 @@ Prix, quotas et liens GoesPay : `src/services/billing-plans.js`.
 - **Cycles** de 30 jours. Échéance dépassée : sursis de `GRACE_DAYS` jours (3), puis pause de l'agent.
 - **Paiement** (`src/services/payments/`) : interface commune, deux prestataires.
   - `goespay` (par défaut) : un bouton « Payer » par formule ouvre son lien GoesPay (montant fixe, 1 mois ; le dépassement éventuel reste dû à part). GoesPay ne publie ni API ni webhook : l'admin confirme la réception dans `/admin`.
+  - `chariow` (recommandé dès que le compte est prêt) : un bouton « Payer » par formule crée une page de paiement Chariow propre au marchand (`custom_metadata` = paiement Whazia). À la vente, Chariow envoie un Pulse signé (`x-chariow-signature`, HMAC-SHA256) à `/api/v1/payments/callback/chariow` ; Whazia relit la vente via `GET /v1/sales/:id` et **active l'abonnement automatiquement**. Variables : `CHARIOW_API_KEY`, `CHARIOW_PULSE_SECRET`, `CHARIOW_PRODUCT_STARTER|ESSENTIEL|PRO|BUSINESS`, `APP_URL`.
   - `manual` : le marchand envoie l'argent par MTN MoMo / Airtel Money au numéro `MANUAL_PAYMENT_*` avec une référence `WZ-XXXXXX` ; l'admin confirme dans `/admin`.
   - `pawapay` : demande de paiement envoyée directement sur le téléphone du client (MTN `MTN_MOMO_COG`, Airtel `AIRTEL_COG`). Le callback n'est jamais cru sur parole : le statut est relu via `GET /v2/deposits/:id`. Passer en production : `PAWAPAY_BASE_URL=https://api.pawapay.io` et le jeton de production.
 

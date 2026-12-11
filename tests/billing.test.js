@@ -238,6 +238,99 @@ describe('liens de paiement GoesPay', () => {
   });
 });
 
+describe('Chariow (activation automatique)', () => {
+  const crypto = require('node:crypto');
+  let calls;
+  let sale;
+  const pulse = (body, secret = 'whsec_test') => request(app).post('/api/v1/payments/callback/chariow')
+    .set('Content-Type', 'application/json')
+    .set('x-chariow-signature', `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`)
+    .send(body);
+
+  beforeEach(() => {
+    meta.restore();
+    Object.assign(config, {
+      PAYMENT_PROVIDER: 'chariow', CHARIOW_API_KEY: 'sk_test', CHARIOW_PULSE_SECRET: 'whsec_test',
+      CHARIOW_PRODUCT_STARTER: 'prd_starter', CHARIOW_PRODUCT_ESSENTIEL: 'prd_ess', CHARIOW_PRODUCT_PRO: 'prd_pro', CHARIOW_PRODUCT_BUSINESS: 'prd_biz',
+    });
+    calls = [];
+    sale = { id: 'sal_1', status: 'awaiting_payment', product: { id: 'prd_pro' } };
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ url: String(url), method: opts.method, body, headers: opts.headers });
+      if (opts.method === 'POST') {
+        return json({ data: { step: 'payment', purchase: { id: 'sal_1' }, payment: { checkout_url: 'https://pay.chariow.com/c/abc' } } });
+      }
+      return json({ data: sale });
+    });
+    meta = { restore: () => spy.mockRestore() };
+  });
+
+  test('paiement confirmé par un Pulse signé : abonnement activé sans intervention', async () => {
+    const b = await getBilling();
+    expect(b).toMatchObject({ payment_provider: 'chariow', fixed_amount: true, needs_phone: true });
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' })).status).toBe(400);
+
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    expect(c.body).toMatchObject({
+      status: 'pending', provider: 'chariow', amount: 49900, provider_ref: 'sal_1', payment_url: 'https://pay.chariow.com/c/abc',
+    });
+    expect(calls[0].url).toBe('https://api.chariow.com/v1/checkout');
+    expect(calls[0].headers.Authorization).toBe('Bearer sk_test');
+    expect(calls[0].body).toMatchObject({
+      product_id: 'prd_pro', first_name: 'Wax', last_name: 'Shop', phone: { number: '061234567', country_code: 'CG' },
+      custom_metadata: { whazia_payment_id: c.body.id, whazia_reference: c.body.reference },
+    });
+
+    const event = JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } });
+    // Signature fausse : refusé.
+    expect((await pulse(event, 'autre_secret')).status).toBe(401);
+    // Signature valide mais la vente n'est pas payée selon l'API : rien n'est activé.
+    expect((await pulse(event)).status).toBe(200);
+    expect((await getBilling()).subscription.status).toBe('trialing');
+
+    sale.status = 'completed';
+    expect((await pulse(event)).status).toBe(200);
+    expect(calls.at(-1).url).toBe('https://api.chariow.com/v1/sales/sal_1');
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'pro', conversations: 1000 } });
+    // Renvoi du même Pulse : pas de double prolongation.
+    await pulse(event);
+    const s = (await getBilling()).subscription;
+    expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(30);
+  });
+
+  test('vente abandonnée puis payée : activée au Pulse suivant', async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    sale.status = 'abandoned';
+    expect((await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(merchant.auth)).body.status).toBe('failed');
+    sale.status = 'completed';
+    await pulse(JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } }));
+    expect((await getBilling()).subscription.status).toBe('active');
+  });
+
+  test('produit Chariow différent de la formule : refusé', async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
+    sale.status = 'completed';
+    await pulse(JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } }));
+    expect((await getBilling()).subscription.status).toBe('trialing');
+  });
+
+  test('formule sans produit Chariow : repli sur le lien GoesPay', async () => {
+    config.CHARIOW_PRODUCT_BUSINESS = undefined;
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
+    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/B2KVRT7T' });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("API Chariow indisponible pendant le Pulse : 500 pour qu'il soit renvoyé", async () => {
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 503 }));
+    const r = await pulse(JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } }));
+    expect(r.status).toBe(500);
+  });
+});
+
 describe('pawaPay (Mobile Money)', () => {
   let calls;
   let depositStatus;
