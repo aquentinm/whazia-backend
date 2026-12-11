@@ -38,6 +38,8 @@ test('Julie répond avec Haiku et les faits de Whazia', async () => {
   expect(system).toContain('Au-delà du forfait : 50 FCFA par conversation');
   expect(system).toContain('au plus tard dans ta 3e réponse');
   expect(system).toContain('relance');
+  expect(system).toContain('Ne te présente jamais comme une IA');
+  expect(system).toContain('ne mens jamais sur ta nature');
   expect(params.messages.at(-1)).toEqual({ role: 'system', content: 'C\'est ta réponse n° 1.' });
 });
 
