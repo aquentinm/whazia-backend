@@ -5,6 +5,7 @@ const {
 const config = require('../src/config');
 const billing = require('../src/services/billing');
 const { processWebhook } = require('../src/services/conversations');
+const { runReminders } = require('../src/services/reminders');
 const { normalizeCongoPhone, detectOperator } = require('../src/services/payments/phone');
 
 const ADMIN = { Authorization: 'Bearer admin_token_de_test_0123456789' };
@@ -89,6 +90,64 @@ describe('essai gratuit', () => {
     await db.query("UPDATE subscriptions SET trial_ends_at = now() - interval '1 day'");
     const res = await request(app).post(`/api/v1/admin/merchants/${mid()}/trial`).set(ADMIN).send({ days: 7 });
     expect(res.body.status).toBe('trialing');
+  });
+});
+
+describe('rappels 24 h avant la fin', () => {
+  let mails;
+  beforeEach(() => {
+    meta.restore();
+    Object.assign(config, { RESEND_API_KEY: 're_test', MAIL_FROM: 'Whazia <rappels@whazia.test>' });
+    mails = [];
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts) => {
+      mails.push({ url: String(url), body: JSON.parse(opts.body), headers: opts.headers });
+      return new Response('{"id":"m1"}', { status: 200 });
+    });
+    meta = { restore: () => spy.mockRestore() };
+  });
+  afterEach(() => { Object.assign(config, { RESEND_API_KEY: undefined, MAIL_FROM: undefined }); });
+
+  test("l'essai dure 3 jours", () => { expect(config.TRIAL_DAYS).toBe(3); });
+
+  test("fin d'essai : un seul email, envoyé moins de 24 h avant, et bandeau rouge", async () => {
+    expect((await runReminders()).due).toBe(0); // essai de 3 jours : trop tôt
+    await db.query("UPDATE subscriptions SET trial_ends_at = now() + interval '20 hours'");
+    expect(await runReminders()).toEqual({ due: 1, sent: 1 });
+    expect(await runReminders()).toEqual({ due: 1, sent: 0 }); // pas de doublon
+    expect(mails).toHaveLength(1);
+    expect(mails[0].url).toBe('https://api.resend.com/emails');
+    expect(mails[0].headers.Authorization).toBe('Bearer re_test');
+    expect(mails[0].body).toMatchObject({ to: [merchant.merchant.email], subject: 'Votre essai Whazia se termine demain' });
+    expect(mails[0].body.text).toContain('Wax Shop');
+    expect((await getBilling()).subscription.alert).toBe('trial_ending');
+  });
+
+  test("fin d'abonnement payé : rappel la veille, puis un nouveau rappel à l'échéance suivante", async () => {
+    await activate('pro');
+    await db.query("UPDATE subscriptions SET paid_until = now() + interval '10 hours'");
+    expect((await runReminders()).sent).toBe(1);
+    expect(mails[0].body.subject).toBe('Votre abonnement Whazia arrive à échéance demain');
+    expect(mails[0].body.text).toContain('Pro');
+    expect((await getBilling()).subscription.alert).toBe('renew_tomorrow');
+    // Renouvelé puis de nouveau proche de l'échéance : nouveau rappel.
+    await db.query("UPDATE subscriptions SET paid_until = now() + interval '12 hours'");
+    expect((await runReminders()).sent).toBe(1);
+  });
+
+  test("échec d'envoi : réessayé au passage suivant", async () => {
+    await db.query("UPDATE subscriptions SET trial_ends_at = now() + interval '5 hours'");
+    global.fetch.mockImplementationOnce(async () => new Response('down', { status: 500 }));
+    expect((await runReminders()).sent).toBe(0);
+    expect((await runReminders()).sent).toBe(1);
+  });
+
+  test('sans clé Resend : rien envoyé, le bandeau prévient', async () => {
+    Object.assign(config, { RESEND_API_KEY: undefined });
+    await db.query("UPDATE subscriptions SET trial_ends_at = now() + interval '5 hours'");
+    await runReminders();
+    expect(mails).toHaveLength(0);
+    const { rows } = await db.query('SELECT channel FROM billing_reminders');
+    expect(rows[0].channel).toBe('dashboard');
   });
 });
 

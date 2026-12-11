@@ -9,6 +9,11 @@ async function main() {
   const server = createApp().listen(config.PORT, () => {
     logger.info(`Whazia API démarrée sur le port ${config.PORT}`);
   });
+  // Rappels 24 h avant la fin de l'essai / de l'abonnement.
+  const { runReminders } = require('./services/reminders');
+  const tick = () => runReminders().catch((err) => logger.error({ err }, 'rappels non envoyés'));
+  setTimeout(tick, 10000).unref();
+  setInterval(tick, config.REMINDER_INTERVAL_MINUTES * 60 * 1000).unref();
   const shutdown = () => {
     logger.info('arrêt en cours');
     server.close(() => pool.end().finally(() => process.exit(0)));

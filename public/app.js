@@ -214,6 +214,8 @@
     over_quota: ['', "Quota du mois dépassé : l'agent continue de répondre et les conversations en plus seront facturées au renouvellement."],
     near_quota: ['', 'Vous approchez du quota de conversations de votre formule.'],
     renew_soon: ['', 'Votre abonnement arrive bientôt à échéance.'],
+    renew_tomorrow: ['bad', "Votre abonnement se termine dans moins de 24 h. Renouvelez-le pour que l'agent continue de répondre."],
+    trial_ending: ['bad', "Votre essai gratuit se termine dans moins de 24 h. Choisissez une formule pour que l'agent continue de répondre."],
   };
   let billingData = null;
 
