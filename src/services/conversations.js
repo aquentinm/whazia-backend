@@ -4,6 +4,7 @@ const logger = require('../logger');
 const { decrypt } = require('../lib/crypto');
 const whatsapp = require('./whatsapp');
 const agentService = require('./agent');
+const billing = require('./billing');
 
 // Sérialise le traitement par conversation (évite deux réponses IA simultanées
 // quand un client envoie plusieurs messages d'affilée). Mono-instance : à
@@ -86,6 +87,14 @@ async function runAgent(conversation, number, incomingWaMessageId) {
   // Statut relu sous verrou : un humain a pu reprendre la main entre-temps.
   const { rows: [fresh] } = await db.query('SELECT status FROM conversations WHERE id = $1', [conversation.id]);
   if (fresh.status !== 'ai') return;
+
+  // Abonnement : compte la conversation et met l'agent en pause si l'essai ou
+  // l'abonnement est terminé (le message reste visible dans le tableau de bord).
+  const { allowed, state } = await billing.authorizeAgentReply(merchantId, conversation.id);
+  if (!allowed) {
+    logger.info({ merchantId, conversationId: conversation.id, status: state.status }, 'abonnement inactif : agent en pause');
+    return;
+  }
 
   const { rows: history } = await db.query(
     `SELECT sender, body FROM (

@@ -178,11 +178,115 @@
     ));
   }
 
+  // ---------- abonnement ----------
+  const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
+  const day = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const STATUS = {
+    trialing: (s) => `Essai gratuit jusqu'au ${day(s.trial_ends_at)}.`,
+    trial_ended: () => 'Essai terminé.',
+    active: (s) => `Formule ${s.plan.name} active jusqu'au ${day(s.paid_until)}.`,
+    past_due: (s) => `Formule ${s.plan.name} échue le ${day(s.paid_until)}.`,
+    expired: () => 'Abonnement expiré.',
+  };
+  const ALERTS = {
+    trial_ended: ['bad', "Votre essai gratuit est terminé : l'agent ne répond plus. Choisissez une formule pour le réactiver."],
+    trial_quota_reached: ['bad', "Vous avez utilisé toutes les conversations de l'essai : l'agent ne répond plus aux nouveaux clients. Choisissez une formule pour continuer."],
+    expired: ['bad', "Votre abonnement a expiré : l'agent ne répond plus. Renouvelez-le pour le réactiver."],
+    past_due: ['', "Votre abonnement est échu. L'agent fonctionne encore quelques jours : renouvelez-le pour éviter l'interruption."],
+    over_quota: ['', "Quota du mois dépassé : l'agent continue de répondre et les conversations en plus seront facturées au renouvellement."],
+    near_quota: ['', 'Vous approchez du quota de conversations de votre formule.'],
+    renew_soon: ['', 'Votre abonnement arrive bientôt à échéance.'],
+  };
+  let billingData = null;
+
+  function updateTotal() {
+    const f = $('#checkout-form');
+    const plan = billingData.plans.find((p) => p.id === (f.plan && f.plan.value));
+    if (!plan) { $('#checkout-total').textContent = ''; return; }
+    const due = billingData.subscription.overage_due;
+    const total = plan.price * Number(f.months.value) + due.amount;
+    $('#checkout-total').textContent = `Total : ${fcfa(total)}${due.units ? ` (dont ${due.units} conversations en dépassement : ${fcfa(due.amount)})` : ''}`;
+  }
+
+  function renderPlans(plans, current) {
+    $('#plans').replaceChildren(...plans.map((p) => {
+      const label = document.createElement('label');
+      label.className = 'plan';
+      const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'plan', value: p.id, required: true });
+      input.checked = p.id === (current || 'essentiel');
+      input.addEventListener('change', updateTotal);
+      const title = document.createElement('strong');
+      title.textContent = p.name;
+      const price = Object.assign(document.createElement('div'), { className: 'price', textContent: `${fcfa(p.price)} / mois` });
+      const sub = Object.assign(document.createElement('div'), {
+        className: 'hint', textContent: `${p.conversations.toLocaleString('fr-FR')} conversations, puis ${p.overage_price} FCFA l'unité`,
+      });
+      label.append(input, title, price, sub);
+      return label;
+    }));
+  }
+
+  function showPending(p) {
+    $('#pending-box').hidden = !p;
+    if (!p) return;
+    $('#pending-text').textContent = p.instructions
+      || `Paiement ${p.reference} de ${fcfa(p.amount)} en attente de confirmation.`;
+  }
+
+  async function loadBilling() {
+    billingData = await api('GET', '/billing');
+    const s = billingData.subscription;
+    $('#sub-status').textContent = STATUS[s.status](s);
+    const pct = s.usage.included ? Math.min(100, (s.usage.used / s.usage.included) * 100) : 100;
+    $('#sub-meter').style.width = `${pct}%`;
+    $('#sub-meter').className = s.usage.overage > 0 ? 'over' : '';
+    $('#sub-usage').textContent = `${s.usage.used.toLocaleString('fr-FR')} / ${s.usage.included.toLocaleString('fr-FR')} conversations`
+      + (s.status === 'trialing' || s.status === 'trial_ended' ? " pendant l'essai" : ` du cycle en cours (jusqu'au ${day(s.usage.period_end)})`)
+      + (s.usage.overage ? ` · ${s.usage.overage} en dépassement` : '');
+    const alert = s.alert && ALERTS[s.alert];
+    $('#sub-banner').hidden = !alert;
+    if (alert) { $('#sub-banner').className = `banner ${alert[0]}`; $('#sub-banner').textContent = alert[1]; }
+    $('#momo-fields').hidden = billingData.payment_provider !== 'pawapay';
+    $('#checkout-form').phone.required = billingData.payment_provider === 'pawapay';
+    renderPlans(billingData.plans, s.plan && s.plan.id);
+    updateTotal();
+    $('#plans-box').open = ['trial_ended', 'expired', 'past_due'].includes(s.status) && !billingData.pending_payment;
+    showPending(billingData.pending_payment);
+    $('#pending-box').dataset.id = billingData.pending_payment ? billingData.pending_payment.id : '';
+
+    const history = await api('GET', '/billing/payments');
+    const LABEL = { pending: 'en attente', completed: 'payé', failed: 'échoué', canceled: 'annulé' };
+    renderList($('#payments'), history, 'Aucun paiement pour le moment.', (p) => li(
+      `${fcfa(p.amount)} · ${LABEL[p.status]}`,
+      `${day(p.created_at)} · formule ${p.plan}, ${p.months} mois · réf. ${p.reference}${p.failure_reason ? ` · ${p.failure_reason}` : ''}`,
+    ));
+  }
+
+  onSubmit($('#checkout-form'), async (f) => {
+    const body = { plan: f.plan.value, months: Number(f.months.value) };
+    if (f.phone.value.trim()) body.phone = f.phone.value.trim();
+    if (f.operator.value) body.operator = f.operator.value;
+    const p = await api('POST', '/billing/checkout', body);
+    if (p.status === 'failed') { toast(p.failure_reason || 'Paiement refusé', true); await loadBilling(); return; }
+    await loadBilling();
+    $('#plans-box').open = false;
+    toast(billingData.payment_provider === 'pawapay' ? 'Validez le paiement sur votre téléphone.' : 'Demande de paiement créée : suivez les instructions.');
+  });
+  $('#checkout-form').months.addEventListener('change', () => updateTotal());
+
+  $('#pending-refresh').addEventListener('click', (e) => withButton(e.target, async () => {
+    const p = await api('GET', `/billing/payments/${$('#pending-box').dataset.id}`);
+    if (p.status === 'completed') toast('Paiement reçu : votre abonnement est actif.');
+    else if (p.status === 'failed') toast(p.failure_reason || 'Paiement échoué', true);
+    else toast('Paiement toujours en attente.');
+    await loadBilling();
+  }));
+
   async function loadDashboard() {
     const me = await api('GET', '/auth/me');
     $('#who').textContent = me.name;
     $('#auth').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false;
-    await Promise.all([loadNumbers(), loadAgent(), loadFaq(), loadProducts()]);
+    await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts()]);
   }
 
   onSubmit($('#number-form'), async (f) => {

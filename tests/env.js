@@ -5,3 +5,4 @@ process.env.JWT_SECRET = 'test_secret_test_secret_test_secret_123';
 process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 process.env.META_APP_SECRET = 'meta_app_secret';
 process.env.META_WEBHOOK_VERIFY_TOKEN = 'verify_me';
+process.env.ADMIN_TOKEN = 'admin_token_de_test_0123456789';

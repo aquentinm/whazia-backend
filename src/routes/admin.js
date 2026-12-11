@@ -1,0 +1,97 @@
+const crypto = require('node:crypto');
+const express = require('express');
+const { z } = require('zod');
+const db = require('../db/pool');
+const config = require('../config');
+const { validate } = require('../middleware/validate');
+const { HttpError } = require('../lib/http-error');
+const billing = require('../services/billing');
+const payments = require('../services/payments');
+
+const router = express.Router();
+
+function requireAdmin(req, _res, next) {
+  if (!config.ADMIN_TOKEN) throw new HttpError(404, 'Route introuvable');
+  const [scheme, token] = (req.headers.authorization || '').split(' ');
+  const a = Buffer.from(String(token || ''));
+  const b = Buffer.from(config.ADMIN_TOKEN);
+  if (scheme !== 'Bearer' || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new HttpError(401, 'Accès administrateur refusé');
+  }
+  next();
+}
+router.use(requireAdmin);
+
+router.get('/merchants', async (_req, res) => {
+  const { rows } = await db.query('SELECT id, name, email, created_at FROM merchants ORDER BY created_at DESC LIMIT 500');
+  const out = [];
+  for (const m of rows) {
+    const s = billing.publicState(await billing.getState(m.id));
+    out.push({
+      ...m, status: s.status, plan: s.plan?.id ?? null, paid_until: s.paid_until, trial_ends_at: s.trial_ends_at, usage: s.usage,
+    });
+  }
+  res.json(out);
+});
+
+router.get('/payments', async (req, res) => {
+  const status = ['pending', 'completed', 'failed', 'canceled'].includes(req.query.status) ? req.query.status : null;
+  const { rows } = await db.query(
+    `SELECT p.*, m.name AS merchant_name, m.email AS merchant_email
+     FROM payments p JOIN merchants m ON m.id = p.merchant_id
+     WHERE ($1::text IS NULL OR p.status = $1) ORDER BY p.created_at DESC LIMIT 200`,
+    [status],
+  );
+  res.json(rows);
+});
+
+const confirmSchema = z.object({
+  provider_ref: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+// Paiement reçu hors plateforme (Mobile Money manuel) : l'admin le confirme.
+router.post('/payments/:id/confirm', validate(confirmSchema), async (req, res) => {
+  const p = await billing.completePayment(req.params.id, { providerRef: req.body.provider_ref, note: req.body.note });
+  if (!p) throw new HttpError(404, 'Paiement introuvable');
+  res.json(p);
+});
+
+router.post('/payments/:id/reject', validate(z.object({ reason: z.string().trim().min(1).max(300) }).strict()), async (req, res) => {
+  const p = await billing.failPayment(req.params.id, req.body.reason);
+  if (!p) throw new HttpError(409, 'Seul un paiement en attente peut être refusé');
+  res.json(p);
+});
+
+const activateSchema = z.object({
+  plan: z.enum(Object.keys(billing.PLANS)),
+  months: z.coerce.number().int().min(1).max(24).default(1),
+  amount: z.coerce.number().int().min(0).optional(),
+  provider_ref: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+// Activation directe (paiement reçu sans passer par la plateforme, geste commercial…).
+router.post('/merchants/:id/activate', validate(activateSchema), async (req, res) => {
+  const { rows: [m] } = await db.query('SELECT id FROM merchants WHERE id = $1', [req.params.id]);
+  if (!m) throw new HttpError(404, 'Marchand introuvable');
+  const { plan, months, note } = req.body;
+  const amount = req.body.amount ?? billing.PLANS[plan].price * months;
+  const payment = await billing.createPayment({
+    merchantId: m.id, planId: plan, months, provider: payments.byName('manual'), note: note ?? 'activation admin', amountOverride: amount,
+  });
+  const done = await billing.completePayment(payment.id, { providerRef: req.body.provider_ref });
+  res.status(201).json({ payment: done, subscription: billing.publicState(await billing.getState(m.id)) });
+});
+
+router.post('/merchants/:id/trial', validate(z.object({ days: z.coerce.number().int().min(1).max(90) }).strict()), async (req, res) => {
+  await billing.ensureSubscription(req.params.id).catch(() => { throw new HttpError(404, 'Marchand introuvable'); });
+  const { rowCount } = await db.query(
+    `UPDATE subscriptions SET trial_ends_at = now() + make_interval(days => $2), updated_at = now()
+     WHERE merchant_id = $1 AND paid_until IS NULL`, [req.params.id, req.body.days],
+  );
+  if (!rowCount) throw new HttpError(409, 'Ce marchand a déjà un abonnement payant');
+  res.json(billing.publicState(await billing.getState(req.params.id)));
+});
+
+module.exports = router;

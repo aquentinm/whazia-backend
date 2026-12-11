@@ -29,11 +29,14 @@ function createApp() {
   // Pages publiques : espace marchand (/) et politique de confidentialité.
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('/privacy', require('./routes/privacy').privacyPage);
+  app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
 
   // Webhook Meta avant express.json() : il a besoin du corps brut.
   app.use('/api/v1/webhook', require('./routes/webhook'));
 
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api/v1/payments/callback', require('./routes/payment-callbacks'));
+  app.use('/api/v1/admin', require('./routes/admin'));
 
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
   app.use('/api/v1/auth', config.NODE_ENV === 'test' ? (_q, _s, n) => n() : authLimiter, require('./routes/auth'));
@@ -45,6 +48,7 @@ function createApp() {
   api.use('/products', require('./routes/products'));
   api.use('/whatsapp-numbers', require('./routes/whatsapp-numbers'));
   api.use('/conversations', require('./routes/conversations'));
+  api.use('/billing', require('./routes/billing'));
   app.use('/api/v1', api);
 
   app.use((_req, res) => res.status(404).json({ error: 'Route introuvable' }));

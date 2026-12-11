@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Whazia — Administration</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top"><span class="brand">Whazia</span><span class="who">Administration</span>
+    <button id="logout" class="link" hidden>Se déconnecter</button></header>
+  <main style="max-width: 1000px">
+    <div id="toast" class="toast" hidden></div>
+    <section id="login" class="card narrow">
+      <form id="login-form">
+        <label>Jeton administrateur (ADMIN_TOKEN) <input name="token" type="password" required autocomplete="off"></label>
+        <button type="submit">Entrer</button>
+      </form>
+    </section>
+    <div id="panel" hidden>
+      <section class="card">
+        <h2>Paiements en attente</h2>
+        <p class="hint">Vérifiez la réception de l'argent (montant et référence) sur votre téléphone Mobile Money avant de confirmer.</p>
+        <table class="admin"><tbody id="pending"></tbody></table>
+      </section>
+      <section class="card">
+        <h2>Marchands</h2>
+        <table class="admin"><tbody id="merchants"></tbody></table>
+      </section>
+    </div>
+  </main>
+  <script src="/admin.js"></script>
+</body>
+</html>

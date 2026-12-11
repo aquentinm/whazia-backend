@@ -38,6 +38,42 @@
 
     <!-- Tableau de bord -->
     <div id="dash" hidden>
+      <section class="card" id="billing">
+        <h2>Abonnement</h2>
+        <div id="sub-banner" class="banner" hidden></div>
+        <p id="sub-status" class="status"></p>
+        <div class="meter"><div id="sub-meter"></div></div>
+        <p id="sub-usage" class="hint"></p>
+        <div id="pending-box" class="fix" hidden>
+          <p id="pending-text"></p>
+          <button type="button" id="pending-refresh">Vérifier le paiement</button>
+        </div>
+        <details id="plans-box">
+          <summary>Choisir ou renouveler une formule</summary>
+          <form id="checkout-form">
+            <div id="plans" class="plans"></div>
+            <label>Durée
+              <select name="months">
+                <option value="1">1 mois</option><option value="3">3 mois</option>
+                <option value="6">6 mois</option><option value="12">12 mois</option>
+              </select>
+            </label>
+            <div id="momo-fields" hidden>
+              <label>Numéro Mobile Money <input name="phone" inputmode="tel" placeholder="06 123 45 67"></label>
+              <label>Opérateur
+                <select name="operator"><option value="">Détecter automatiquement</option><option value="mtn">MTN MoMo</option><option value="airtel">Airtel Money</option></select>
+              </label>
+            </div>
+            <p id="checkout-total" class="total"></p>
+            <button type="submit">Payer</button>
+          </form>
+        </details>
+        <details>
+          <summary>Historique des paiements</summary>
+          <ul id="payments" class="list"></ul>
+        </details>
+      </section>
+
       <section class="card">
         <h2>1. Numéro WhatsApp</h2>
         <ul id="numbers" class="list"></ul>
