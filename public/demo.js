@@ -3,7 +3,7 @@
 (() => {
   const player = document.getElementById('demo-player');
   if (!player) return;
-  const DURATION = 15000;
+  const DURATION = 25000;
   const chat = document.getElementById('demo-chat');
   const items = [...chat.querySelectorAll('[data-at]')];
   const typing = document.getElementById('demo-typing');
@@ -75,7 +75,7 @@
   new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }, { threshold: 0.35 }).observe(player);
   document.addEventListener('visibilitychange', sync);
 
-  if (reduced) { userPaused = true; elapsed = 11000; }
+  if (reduced) { userPaused = true; elapsed = 20000; }
   render(elapsed);
   player.classList.add('paused');
 })();
