@@ -60,13 +60,39 @@ async function fetchPhoneNumber({ phoneNumberId, token }) {
   }
 }
 
-// Abonne l'app Whazia aux webhooks du compte WhatsApp Business du marchand.
+// Abonne l'app Whazia aux webhooks du compte WhatsApp Business (WABA) du marchand.
 async function subscribeApp({ wabaId, token }) {
+  return graph('POST', `${wabaId}/subscribed_apps`, token);
+}
+
+// Le WABA contient-il ce numéro ?
+async function wabaHasNumber({ wabaId, phoneNumberId, token }) {
   try {
-    return await graph('POST', `${wabaId}/subscribed_apps`, token);
-  } catch (err) {
-    throw new HttpError(400, `Abonnement aux webhooks impossible : ${err.message}`);
+    const data = await graph('GET', `${wabaId}/phone_numbers?fields=id&limit=100`, token);
+    return (data.data ?? []).some((n) => String(n.id) === String(phoneNumberId));
+  } catch {
+    return false;
   }
+}
+
+// Retrouve le WABA d'un numéro à partir du token : les WABA auxquels le token
+// donne accès figurent dans granular_scopes de /debug_token.
+async function findWabaId({ phoneNumberId, token, hint }) {
+  const candidates = [];
+  if (hint) candidates.push(String(hint));
+  try {
+    const info = await graph('GET', `debug_token?input_token=${encodeURIComponent(token)}`, token);
+    for (const scope of info?.data?.granular_scopes ?? []) {
+      if (!['whatsapp_business_management', 'whatsapp_business_messaging'].includes(scope.scope)) continue;
+      for (const id of scope.target_ids ?? []) if (!candidates.includes(String(id))) candidates.push(String(id));
+    }
+  } catch {
+    // debug_token indisponible : on se contente de l'indication du marchand.
+  }
+  for (const wabaId of candidates) {
+    if (await wabaHasNumber({ wabaId, phoneNumberId, token })) return wabaId;
+  }
+  return null;
 }
 
 // Convertit un message entrant en texte lisible par l'agent.
@@ -94,5 +120,5 @@ function messageToText(msg) {
 }
 
 module.exports = {
-  verifySignature, sendText, markReadWithTyping, fetchPhoneNumber, subscribeApp, messageToText,
+  verifySignature, sendText, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
 };

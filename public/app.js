@@ -113,7 +113,9 @@
     const numbers = await api('GET', '/whatsapp-numbers');
     renderList($('#numbers'), numbers, 'Aucun numéro connecté pour le moment.', (n) => li(
       n.display_phone_number || n.phone_number_id,
-      `Connecté · ID ${n.phone_number_id}`,
+      n.webhook_subscribed
+        ? `Connecté · ID ${n.phone_number_id}`
+        : `Enregistré, abonnement aux messages non confirmé · ID ${n.phone_number_id}`,
       async () => { await api('DELETE', `/whatsapp-numbers/${n.id}`); await loadNumbers(); },
     ));
     $('#number-box').open = numbers.length === 0;
@@ -159,10 +161,13 @@
   }
 
   onSubmit($('#number-form'), async (f) => {
-    await api('POST', '/whatsapp-numbers', formData(f));
+    const body = formData(f);
+    if (!body.waba_id) delete body.waba_id;
+    const res = await api('POST', '/whatsapp-numbers', body);
     f.reset();
     await loadNumbers();
-    toast('Numéro connecté. Votre agent répond désormais sur WhatsApp.');
+    if (res.warning) toast(res.warning, true);
+    else toast('Numéro connecté. Votre agent répond désormais sur WhatsApp.');
   });
 
   onSubmit($('#agent-form'), async (f) => {

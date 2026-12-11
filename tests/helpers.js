@@ -20,16 +20,29 @@ async function registerMerchant(name = 'Boutique Test', email = `m${Date.now()}$
 }
 
 // Simule l'API Graph de Meta et enregistre les appels.
-function mockMeta() {
+// wabas : WABA accessibles au token -> numéros qu'ils contiennent.
+function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false } = {}) {
   const calls = [];
   let n = 0;
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
+    const u = String(url);
     const body = opts.body ? JSON.parse(opts.body) : null;
-    calls.push({ url: String(url), method: opts.method, body });
-    let data = { success: true };
-    if (String(url).includes('/messages') && body?.type === 'text') data = { messages: [{ id: `wamid.out.${++n}` }] };
-    if (opts.method === 'GET') data = { display_phone_number: '+243 900 000 000', verified_name: 'Boutique Test' };
-    return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    calls.push({ url: u, method: opts.method, body });
+    if (u.includes('/debug_token')) {
+      return json({ data: { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: Object.keys(wabas) }] } });
+    }
+    const pn = u.match(/\/(\w+)\/phone_numbers/);
+    if (pn) {
+      if (!wabas[pn[1]]) return json({ error: { message: 'Invalid parameter' } }, 400);
+      return json({ data: wabas[pn[1]].map((id) => ({ id })) });
+    }
+    if (u.includes('/subscribed_apps')) {
+      return subscribeFails ? json({ error: { message: 'Invalid parameter' } }, 400) : json({ success: true });
+    }
+    if (u.includes('/messages') && body?.type === 'text') return json({ messages: [{ id: `wamid.out.${++n}` }] });
+    if (opts.method === 'GET') return json({ display_phone_number: '+243 900 000 000', verified_name: 'Boutique Test' });
+    return json({ success: true });
   });
   return { calls, sent: () => calls.filter((c) => c.body?.type === 'text'), restore: () => spy.mockRestore() };
 }

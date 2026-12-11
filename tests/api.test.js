@@ -82,4 +82,37 @@ describe('numéros WhatsApp', () => {
     m2.restore();
     expect(steal.status).toBe(409);
   });
+
+  test('WABA retrouvé automatiquement quand il est absent ou faux', async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ wabas: { 333: ['999'], 444: ['111'] } });
+    const res = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', waba_id: '123456', access_token: 'EAAG_token_de_test_123456' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ waba_id: '444', webhook_subscribed: true, warning: null });
+    expect(meta.calls.some((c) => c.url.endsWith('/444/subscribed_apps'))).toBe(true);
+  });
+
+  test("échec d'abonnement : numéro enregistré avec un avertissement", async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ subscribeFails: true });
+    const res = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body.webhook_subscribed).toBe(false);
+    expect(res.body.warning).toMatch(/Invalid parameter/);
+  });
+
+  test('WABA introuvable : numéro enregistré avec un avertissement', async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ wabas: {} });
+    const res = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ waba_id: null, webhook_subscribed: false });
+    expect(res.body.warning).toMatch(/introuvable/);
+  });
 });
