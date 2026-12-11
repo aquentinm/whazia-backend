@@ -111,6 +111,30 @@ describe('agent IA', () => {
     expect(meta.sent()).toHaveLength(0);
   });
 
+  test('numéro de Whazia : Julie répond avec le prompt de la bulle, sans quota', async () => {
+    const config = require('../src/config');
+    config.SALES_WHATSAPP_NUMBERS = '+242 05 062 1003, 111';
+    config.APP_URL = 'https://whazia.example';
+    try {
+      const reqs = fakeClaude(textReply('Je suis Julie.'), textReply('Starter vous suffit.'));
+      await processWebhook(inboundPayload({ id: 'wamid.j1', text: 'Bonjour' }));
+      await processWebhook(inboundPayload({ id: 'wamid.j2', text: 'Combien ça coûte ?' }));
+      expect(reqs[0].model).toBe(config.SALES_CHAT_MODEL);
+      const system = reqs[0].system[0].text;
+      expect(system).toContain('Julie, conseillère clientèle de Whazia');
+      expect(system).toContain('sur WhatsApp');
+      expect(system).toContain('https://whazia.example/#compte');
+      expect(system).not.toContain('Robe wax');
+      expect(reqs[1].system[1].text).toBe("C'est ta réponse n° 2.");
+      expect(reqs[0].tools[0].name).toBe('escalate_to_human');
+      const { rows } = await db.query('SELECT count(*)::int AS n FROM usage_events');
+      expect(rows[0].n).toBe(0);
+    } finally {
+      config.SALES_WHATSAPP_NUMBERS = undefined;
+      config.APP_URL = undefined;
+    }
+  });
+
   test('agent désactivé : message stocké, pas de réponse', async () => {
     await request(app).patch('/api/v1/agent').set(merchant.auth).send({ enabled: false });
     const reqs = fakeClaude();

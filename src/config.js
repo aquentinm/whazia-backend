@@ -29,6 +29,9 @@ const schema = z.object({
   SALES_CHAT_MODEL: z.string().default('claude-haiku-5-5'),
   SALES_CHAT_PER_IP_HOUR: z.coerce.number().int().min(1).default(30),
   SALES_CHAT_DAILY_LIMIT: z.coerce.number().int().min(0).default(3000),
+  // Numéros WhatsApp de Whazia où l'agent est Julie (même prompt que la bulle), séparés par des
+  // virgules : phone_number_id Meta ou numéro affiché (ex. 242050621003). Pas de quota d'abonnement.
+  SALES_WHATSAPP_NUMBERS: z.string().optional(),
 
   META_APP_ID: z.string().regex(/^\d+$/).optional(),
   META_APP_SECRET: z.string().min(1),
