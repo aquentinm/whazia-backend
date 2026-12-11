@@ -323,6 +323,19 @@ describe('Chariow (activation automatique)', () => {
     expect(calls).toHaveLength(0);
   });
 
+  test('refus de Chariow à la création : la vraie raison est affichée', async () => {
+    global.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({
+      message: 'The given data was invalid.', errors: { product_id: ['The product is not published.'] },
+    }), { status: 422 }));
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    expect(c.body.status).toBe('failed');
+    expect(c.body.failure_reason).toBe('Paiement refusé par Chariow : The given data was invalid. : The product is not published.');
+
+    global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 401 }));
+    const d = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    expect(d.body.failure_reason).toBe('Paiement refusé par Chariow : clé API Chariow refusée');
+  });
+
   test("API Chariow indisponible pendant le Pulse : 500 pour qu'il soit renvoyé", async () => {
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
     global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 503 }));

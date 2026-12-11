@@ -18,6 +18,12 @@ async function call(method, path, body) {
     const err = new Error(`Chariow ${res.status}: ${data.message || JSON.stringify(data).slice(0, 200)}`);
     err.status = res.status;
     err.data = data;
+    // Raison lisible renvoyée par Chariow (clé refusée, produit non publié, champ invalide…)
+    const details = data.errors && typeof data.errors === 'object'
+      ? Object.values(data.errors).flat().filter((v) => typeof v === 'string').join(' · ') : '';
+    if (res.status === 401 || res.status === 403) err.userMessage = 'clé API Chariow refusée';
+    else if (res.status === 429) err.userMessage = 'trop de demandes, réessayez dans une minute';
+    else if (res.status < 500) err.userMessage = [data.message, details].filter(Boolean).join(' : ').slice(0, 300) || `erreur ${res.status}`;
     throw err;
   }
   return data.data ?? data;

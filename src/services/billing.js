@@ -168,7 +168,12 @@ async function createPayment({
     result = await provider.initiate({ payment, phone, operator, customer });
   } catch (err) {
     logger.error({ err: err.message, paymentId: payment.id }, 'paiement : initiation échouée');
-    result = { status: 'failed', failureReason: 'Le service de paiement est indisponible, réessayez plus tard.' };
+    result = {
+      status: 'failed',
+      failureReason: err.userMessage
+        ? `Paiement refusé par ${provider.name === 'chariow' ? 'Chariow' : 'le prestataire'} : ${err.userMessage}`
+        : 'Le service de paiement est indisponible, réessayez plus tard.',
+    };
   }
   const { rows: [updated] } = await db.query(
     `UPDATE payments SET status = $2, provider_ref = COALESCE($3, provider_ref), failure_reason = $4,
