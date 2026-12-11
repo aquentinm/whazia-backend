@@ -119,7 +119,32 @@
       async () => { await api('DELETE', `/whatsapp-numbers/${n.id}`); await loadNumbers(); },
     ));
     $('#number-box').open = numbers.length === 0;
+    const pending = numbers.find((n) => !n.webhook_subscribed);
+    $('#fix-box').hidden = !pending;
+    $('#fix-box').dataset.id = pending ? pending.id : '';
   }
+
+  async function withButton(btn, fn) {
+    btn.disabled = true;
+    try { await fn(); } catch (err) { toast(err.message, true); } finally { btn.disabled = false; }
+  }
+
+  function showDiag(data) {
+    const pre = $('#diag');
+    pre.textContent = JSON.stringify(data, null, 2);
+    pre.hidden = false;
+  }
+
+  $('#fix-retry').addEventListener('click', (e) => withButton(e.target, async () => {
+    const businessId = $('#fix-business').value.trim();
+    const res = await api('POST', `/whatsapp-numbers/${$('#fix-box').dataset.id}/retry`, businessId ? { business_id: businessId } : {});
+    if (res.warning) { toast(res.warning, true); showDiag(res.trace); } else toast('Abonnement confirmé. Votre agent répond désormais sur WhatsApp.');
+    await loadNumbers();
+  }));
+
+  $('#fix-diag').addEventListener('click', (e) => withButton(e.target, async () => {
+    showDiag(await api('GET', `/whatsapp-numbers/${$('#fix-box').dataset.id}/diagnose`));
+  }));
 
   async function loadAgent() {
     const a = await api('GET', '/agent');
@@ -163,6 +188,7 @@
   onSubmit($('#number-form'), async (f) => {
     const body = formData(f);
     if (!body.waba_id) delete body.waba_id;
+    if (!body.business_id) delete body.business_id;
     const res = await api('POST', '/whatsapp-numbers', body);
     f.reset();
     await loadNumbers();

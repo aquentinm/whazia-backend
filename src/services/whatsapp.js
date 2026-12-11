@@ -65,34 +65,73 @@ async function subscribeApp({ wabaId, token }) {
   return graph('POST', `${wabaId}/subscribed_apps`, token);
 }
 
-// Le WABA contient-il ce numéro ?
-async function wabaHasNumber({ wabaId, phoneNumberId, token }) {
-  try {
-    const data = await graph('GET', `${wabaId}/phone_numbers?fields=id&limit=100`, token);
-    return (data.data ?? []).some((n) => String(n.id) === String(phoneNumberId));
-  } catch {
-    return false;
-  }
-}
-
-// Retrouve le WABA d'un numéro à partir du token : les WABA auxquels le token
-// donne accès figurent dans granular_scopes de /debug_token.
-async function findWabaId({ phoneNumberId, token, hint }) {
+// Retrouve le WABA d'un numéro en essayant plusieurs sources, et garde une
+// trace de chaque étape pour le diagnostic (aucun secret dans la trace).
+//  1. l'identifiant fourni par le marchand ;
+//  2. /debug_token (granular_scopes.target_ids), avec le jeton d'app si
+//     META_APP_ID est défini (un token d'utilisateur système ne peut pas
+//     toujours s'inspecter lui-même), sinon avec le token du marchand ;
+//  3. les portefeuilles business : celui indiqué, puis /me/businesses, et pour
+//     chacun owned_ et client_whatsapp_business_accounts.
+// Chaque candidat est validé par /{waba}/phone_numbers.
+async function findWabaId({ phoneNumberId, token, hint, businessId }) {
+  const trace = [];
   const candidates = [];
-  if (hint) candidates.push(String(hint));
-  try {
-    const info = await graph('GET', `debug_token?input_token=${encodeURIComponent(token)}`, token);
-    for (const scope of info?.data?.granular_scopes ?? []) {
-      if (!['whatsapp_business_management', 'whatsapp_business_messaging'].includes(scope.scope)) continue;
-      for (const id of scope.target_ids ?? []) if (!candidates.includes(String(id))) candidates.push(String(id));
+  const add = (id, source) => {
+    if (id && !candidates.some((c) => c.id === String(id))) candidates.push({ id: String(id), source });
+  };
+  const step = async (name, fn) => {
+    try {
+      const detail = await fn();
+      trace.push({ step: name, ok: true, ...(detail ? { detail } : {}) });
+    } catch (err) {
+      trace.push({ step: name, ok: false, error: err.message, code: err.meta?.code });
     }
-  } catch {
-    // debug_token indisponible : on se contente de l'indication du marchand.
+  };
+
+  if (hint) add(hint, 'saisi');
+
+  const appToken = config.META_APP_ID ? `${config.META_APP_ID}|${config.META_APP_SECRET}` : null;
+  await step(appToken ? 'debug_token (jeton d\'app)' : 'debug_token (token du marchand)', async () => {
+    const info = await graph('GET', `debug_token?input_token=${encodeURIComponent(token)}`, appToken || token);
+    const scopes = info?.data?.granular_scopes ?? [];
+    for (const sc of scopes) {
+      if (!sc.scope.startsWith('whatsapp_business')) continue;
+      for (const id of sc.target_ids ?? []) add(id, 'debug_token');
+    }
+    return {
+      type: info?.data?.type,
+      scopes: scopes.map((sc) => `${sc.scope}${sc.target_ids ? ` (${sc.target_ids.length} cible(s))` : ' (toutes)'}`),
+    };
+  });
+
+  const businesses = [];
+  if (businessId) businesses.push(String(businessId));
+  await step('/me/businesses', async () => {
+    const data = await graph('GET', 'me/businesses?fields=id,name&limit=50', token);
+    for (const b of data.data ?? []) if (!businesses.includes(String(b.id))) businesses.push(String(b.id));
+    return { count: (data.data ?? []).length };
+  });
+  for (const biz of businesses) {
+    for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+      await step(`${biz}/${edge}`, async () => {
+        const data = await graph('GET', `${biz}/${edge}?fields=id,name&limit=100`, token);
+        for (const w of data.data ?? []) add(w.id, edge);
+        return { count: (data.data ?? []).length };
+      });
+    }
   }
-  for (const wabaId of candidates) {
-    if (await wabaHasNumber({ wabaId, phoneNumberId, token })) return wabaId;
+
+  for (const c of candidates) {
+    let found = false;
+    await step(`${c.id}/phone_numbers (${c.source})`, async () => {
+      const data = await graph('GET', `${c.id}/phone_numbers?fields=id,display_phone_number&limit=100`, token);
+      found = (data.data ?? []).some((n) => String(n.id) === String(phoneNumberId));
+      return { numbers: (data.data ?? []).map((n) => n.display_phone_number || n.id), contains: found };
+    });
+    if (found) return { wabaId: c.id, trace };
   }
-  return null;
+  return { wabaId: null, trace };
 }
 
 // Convertit un message entrant en texte lisible par l'agent.

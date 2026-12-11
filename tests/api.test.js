@@ -105,6 +105,37 @@ describe('numéros WhatsApp', () => {
     expect(res.body.warning).toMatch(/Invalid parameter/);
   });
 
+  test('debug_token refusé : WABA retrouvé via le portefeuille business', async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ debugFails: true, wabas: { 555: ['111'] }, businesses: { 777: ['555'] } });
+    const res = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+    meta.restore();
+    expect(res.body).toMatchObject({ waba_id: '555', webhook_subscribed: true, warning: null });
+  });
+
+  test('réessai avec ID de portefeuille et diagnostic', async () => {
+    const a = await registerMerchant();
+    let meta = mockMeta({ debugFails: true, wabas: { 555: ['111'] } });
+    const created = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+    meta.restore();
+    expect(created.body.webhook_subscribed).toBe(false);
+
+    meta = mockMeta({ debugFails: true, wabas: { 555: ['111'] } });
+    const diag = await request(app).get(`/api/v1/whatsapp-numbers/${created.body.id}/diagnose`).set(a.auth);
+    meta.restore();
+    expect(diag.body.waba_found).toBeNull();
+    expect(diag.body.trace[0]).toMatchObject({ ok: false, code: 100 });
+    expect(JSON.stringify(diag.body)).not.toContain('EAAG');
+
+    meta = mockMeta({ debugFails: true, wabas: { 555: ['111'] }, businesses: { 888: ['555'] } });
+    const retry = await request(app).post(`/api/v1/whatsapp-numbers/${created.body.id}/retry`).set(a.auth)
+      .send({ business_id: '999' });
+    meta.restore();
+    expect(retry.body).toMatchObject({ waba_id: '555', webhook_subscribed: true, warning: null });
+  });
+
   test('WABA introuvable : numéro enregistré avec un avertissement', async () => {
     const a = await registerMerchant();
     const meta = mockMeta({ wabas: {} });

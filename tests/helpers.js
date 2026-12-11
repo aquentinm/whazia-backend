@@ -21,7 +21,7 @@ async function registerMerchant(name = 'Boutique Test', email = `m${Date.now()}$
 
 // Simule l'API Graph de Meta et enregistre les appels.
 // wabas : WABA accessibles au token -> numéros qu'ils contiennent.
-function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false } = {}) {
+function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails = false, businesses = {} } = {}) {
   const calls = [];
   let n = 0;
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -30,8 +30,12 @@ function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false } = {}) {
     const body = opts.body ? JSON.parse(opts.body) : null;
     calls.push({ url: u, method: opts.method, body });
     if (u.includes('/debug_token')) {
+      if (debugFails) return json({ error: { message: '(#100) You must provide an app access token', code: 100 } }, 400);
       return json({ data: { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: Object.keys(wabas) }] } });
     }
+    if (u.includes('/me/businesses')) return json({ data: Object.keys(businesses).map((id) => ({ id })) });
+    const biz = u.match(/\/(\w+)\/(owned|client)_whatsapp_business_accounts/);
+    if (biz) return json({ data: biz[2] === 'owned' ? (businesses[biz[1]] ?? []).map((id) => ({ id })) : [] });
     const pn = u.match(/\/(\w+)\/phone_numbers/);
     if (pn) {
       if (!wabas[pn[1]]) return json({ error: { message: 'Invalid parameter' } }, 400);

@@ -41,12 +41,20 @@
       <section class="card">
         <h2>1. Numéro WhatsApp</h2>
         <ul id="numbers" class="list"></ul>
+        <div id="fix-box" class="fix" hidden>
+          <p class="hint">L'abonnement aux messages n'est pas confirmé. Indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
+          <label>ID du portefeuille business (facultatif) <input id="fix-business" inputmode="numeric"></label>
+          <button type="button" id="fix-retry">Réessayer</button>
+          <button type="button" id="fix-diag" class="link">Diagnostic</button>
+          <pre id="diag" class="diag" hidden></pre>
+        </div>
         <details id="number-box">
           <summary>Connecter un numéro</summary>
           <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
           <form id="number-form">
             <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
             <label>Identifiant du compte WhatsApp Business (WABA ID) — facultatif, retrouvé automatiquement <input name="waba_id" inputmode="numeric"></label>
+            <label>ID du portefeuille business — facultatif <input name="business_id" inputmode="numeric"></label>
             <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
             <button type="submit">Connecter</button>
           </form>
