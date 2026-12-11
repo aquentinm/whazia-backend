@@ -111,6 +111,10 @@
   // ---------- tableau de bord ----------
   async function loadNumbers() {
     const numbers = await api('GET', '/whatsapp-numbers');
+    // Préremplit le numéro de paiement avec le numéro WhatsApp connecté (modifiable).
+    const phoneInput = $('#checkout-form').phone;
+    const connected = numbers.find((n) => n.display_phone_number);
+    if (connected && !phoneInput.value) phoneInput.value = connected.display_phone_number;
     renderList($('#numbers'), numbers, 'Aucun numéro connecté pour le moment.', (n) => li(
       n.display_phone_number || n.phone_number_id,
       n.webhook_subscribed
