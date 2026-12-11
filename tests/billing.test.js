@@ -316,6 +316,13 @@ describe('Chariow (activation automatique)', () => {
     expect((await getBilling()).subscription.status).toBe('trialing');
   });
 
+  test('formule sans produit Chariow : repli sur le lien GoesPay', async () => {
+    config.CHARIOW_PRODUCT_BUSINESS = undefined;
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
+    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/B2KVRT7T' });
+    expect(calls).toHaveLength(0);
+  });
+
   test("API Chariow indisponible pendant le Pulse : 500 pour qu'il soit renvoyé", async () => {
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
     global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 503 }));

@@ -65,10 +65,9 @@ const parsed = schema
     path: ['PAWAPAY_API_TOKEN'], message: 'requis quand PAYMENT_PROVIDER=pawapay',
   })
   .refine((c) => c.PAYMENT_PROVIDER !== 'chariow'
-    || (c.CHARIOW_API_KEY && c.CHARIOW_PULSE_SECRET && c.CHARIOW_PRODUCT_STARTER && c.CHARIOW_PRODUCT_ESSENTIEL
-      && c.CHARIOW_PRODUCT_PRO && c.CHARIOW_PRODUCT_BUSINESS), {
+    || (c.CHARIOW_API_KEY && c.CHARIOW_PULSE_SECRET), {
     path: ['CHARIOW_API_KEY'],
-    message: 'PAYMENT_PROVIDER=chariow exige CHARIOW_API_KEY, CHARIOW_PULSE_SECRET et les 4 CHARIOW_PRODUCT_*',
+    message: 'PAYMENT_PROVIDER=chariow exige CHARIOW_API_KEY et CHARIOW_PULSE_SECRET',
   })
   .safeParse(process.env);
 if (!parsed.success) {

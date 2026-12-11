@@ -49,7 +49,9 @@ router.post('/checkout', validate(checkoutSchema), async (req, res) => {
     if (!phone) throw new HttpError(400, 'Numéro Mobile Money invalide (ex. 06 123 45 67)');
     operator = req.body.operator || detectOperator(phone);
   }
-  const provider = payments.current();
+  let provider = payments.current();
+  // Formule sans produit Chariow configuré : repli sur son lien GoesPay (validation dans /admin).
+  if (provider.name === 'chariow' && !provider.productFor(plan)) provider = payments.byName('goespay');
   if (provider.name === 'pawapay' && (!phone || !operator)) {
     throw new HttpError(400, 'Indiquez votre numéro MTN ou Airtel Money');
   }
