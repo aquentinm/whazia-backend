@@ -48,9 +48,16 @@ async function storeOutgoing({ conversation, sender, text, waMessageId }) {
 async function sendAndStore({ conversation, number, sender, text }) {
   let waMessageId = null;
   try {
-    waMessageId = await whatsapp.sendText({
-      phoneNumberId: number.phone_number_id, token: number.token, to: conversation.customer_wa_id, text,
-    });
+    const target = { phoneNumberId: number.phone_number_id, token: number.token, to: conversation.customer_wa_id };
+    // Réponse de l'agent contenant un lien : bouton (« S'inscrire »…) à la place du lien en clair.
+    const button = sender === 'ai' ? whatsapp.linkToButton(text) : null;
+    if (button) {
+      waMessageId = await whatsapp.sendCtaUrl({ ...target, ...button }).catch((err) => {
+        logger.warn({ err: err.message, meta: err.meta }, 'bouton lien refusé, envoi en texte');
+        return null;
+      });
+    }
+    if (!waMessageId) waMessageId = await whatsapp.sendText({ ...target, text });
   } catch (err) {
     logger.error({ err: err.message, meta: err.meta, conversationId: conversation.id }, 'envoi WhatsApp échoué');
     await storeOutgoing({ conversation, sender, text, waMessageId: null });
