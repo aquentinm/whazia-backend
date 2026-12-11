@@ -197,6 +197,43 @@
     ));
   }
 
+  // ---------- conversations ----------
+  const CONV_STATUS = { ai: "gérée par l'agent", human: 'transférée à un conseiller', resolved: 'résolue' };
+  const WHO = { customer: 'Client', ai: 'Agent', human: 'Conseiller', system: 'Système' };
+  const when = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  async function openConversation(c, box) {
+    const full = await api('GET', `/conversations/${c.id}`);
+    box.replaceChildren(...full.messages.map((m) => {
+      const el = Object.assign(document.createElement('div'), { className: `msg${m.sender === 'customer' ? '' : ' out'}` });
+      const meta = document.createElement('small');
+      meta.textContent = `${WHO[m.sender] || m.sender} · ${when(m.created_at)}${m.delivery_status === 'failed' ? ' · non envoyé' : ''}`;
+      el.append(meta, document.createTextNode(m.body || `(${m.type})`));
+      return el;
+    }));
+  }
+
+  async function loadConversations() {
+    const items = await api('GET', '/conversations');
+    renderList($('#conversations'), items, 'Aucune conversation pour le moment.', (c) => {
+      const el = document.createElement('li');
+      const d = document.createElement('details');
+      const sum = document.createElement('summary');
+      const strong = document.createElement('strong');
+      strong.textContent = `${c.customer_name ? `${c.customer_name} · ` : ''}+${c.customer_wa_id}`;
+      const sub = Object.assign(document.createElement('div'), { className: 'sub' });
+      sub.textContent = `${CONV_STATUS[c.status] || c.status}${c.escalation_reason ? ` (${c.escalation_reason})` : ''} · ${when(c.last_message_at)}`
+        + (c.last_message ? `\n${WHO[c.last_sender] || ''} : ${c.last_message.slice(0, 120)}` : '');
+      sum.append(strong, sub);
+      const box = Object.assign(document.createElement('div'), { className: 'thread' });
+      d.append(sum, box);
+      d.addEventListener('toggle', () => { if (d.open) openConversation(c, box).catch((err) => toast(err.message, true)); });
+      el.append(d);
+      return el;
+    });
+  }
+  $('#conv-refresh').addEventListener('click', (e) => withButton(e.target, loadConversations));
+
   // ---------- abonnement ----------
   const fcfa = (n) => `${Number(n).toLocaleString('fr-FR')} FCFA`;
   const day = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -341,7 +378,7 @@
     $('#who').textContent = me.name;
     setView(true);
     window.scrollTo(0, 0);
-    await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts()]);
+    await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts(), loadConversations()]);
   }
 
   onSubmit($('#number-form'), async (f) => {
