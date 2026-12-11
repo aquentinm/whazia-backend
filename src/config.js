@@ -7,6 +7,11 @@ const schema = z.object({
   LOG_LEVEL: z.string().default('info'),
   CORS_ORIGIN: z.string().default('*'),
 
+  // Page /privacy
+  COMPANY_NAME: z.string().default('Whazia'),
+  CONTACT_EMAIL: z.email().optional(),
+  PRIVACY_UPDATED_AT: z.string().default('11 décembre 2026'),
+
   DATABASE_URL: z.string().min(1),
   DATABASE_SSL: z.stringbool().default(false),
   DB_POOL_MAX: z.coerce.number().default(10),

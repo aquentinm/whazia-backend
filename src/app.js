@@ -1,3 +1,4 @@
+const path = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -24,6 +25,10 @@ function createApp() {
       res.status(503).json({ status: 'db_unavailable' });
     }
   });
+
+  // Pages publiques : espace marchand (/) et politique de confidentialité.
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+  app.get('/privacy', require('./routes/privacy').privacyPage);
 
   // Webhook Meta avant express.json() : il a besoin du corps brut.
   app.use('/api/v1/webhook', require('./routes/webhook'));

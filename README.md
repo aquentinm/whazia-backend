@@ -25,6 +25,11 @@ Client WhatsApp ──► Meta Cloud API ──► POST /api/v1/webhook/whatsapp
 - **Sécurité** : signature `X-Hub-Signature-256` vérifiée, tokens Meta chiffrés (AES-256-GCM), mots de passe bcrypt, webhooks dédupliqués.
 - **Fenêtre 24 h WhatsApp** : un conseiller ne peut écrire librement que dans les 24 h suivant le dernier message du client (sinon 409).
 
+## Pages web
+
+- `/` : espace marchand (inscription, connexion du numéro WhatsApp, consignes de l'agent, FAQ, catalogue).
+- `/privacy` : politique de confidentialité publique, à donner à Meta (URL de confidentialité, et `/privacy#suppression` pour la suppression des données). Renseigner `CONTACT_EMAIL`.
+
 ## Stack
 
 Node.js 20+, Express 5, PostgreSQL, SDK Anthropic (`claude-opus-5-5` par défaut, effort `low`, cache du prompt, repli automatique si refus), WhatsApp Cloud API. Déploiement : Railway (voir `RAILWAY_DEPLOY.md`).
@@ -69,7 +74,7 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 
 ## Hors MVP (prochaines étapes)
 
-- Frontend (tableau de bord marchand).
+- Suivi des conversations dans l'espace marchand.
 - Facturation : moyen de paiement à choisir (voir `STRIPE_SETUP.md`).
 - Notification du marchand lors d'une escalade (email/WhatsApp).
 - Embedded Signup Meta (connexion du numéro en un clic au lieu du token manuel).

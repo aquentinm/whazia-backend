@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whazia — Espace marchand</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Whazia</span>
+    <span id="who" class="who"></span>
+    <button id="logout" class="link" hidden>Se déconnecter</button>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" hidden></div>
+
+    <!-- Connexion / inscription -->
+    <section id="auth" class="card narrow" hidden>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Se connecter</button>
+        <button class="tab" data-tab="register">Créer un compte</button>
+      </div>
+      <form id="login-form">
+        <label>Email <input name="email" type="email" required autocomplete="email"></label>
+        <label>Mot de passe <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Se connecter</button>
+      </form>
+      <form id="register-form" hidden>
+        <label>Nom de la boutique <input name="name" required></label>
+        <label>Secteur <input name="sector" placeholder="Mode, cosmétiques, électronique…"></label>
+        <label>Email <input name="email" type="email" required autocomplete="email"></label>
+        <label>Mot de passe (8 caractères minimum) <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+        <button type="submit">Créer mon compte</button>
+      </form>
+    </section>
+
+    <!-- Tableau de bord -->
+    <div id="dash" hidden>
+      <section class="card">
+        <h2>1. Numéro WhatsApp</h2>
+        <ul id="numbers" class="list"></ul>
+        <details id="number-box">
+          <summary>Connecter un numéro</summary>
+          <p class="hint">Ces trois valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
+          <form id="number-form">
+            <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
+            <label>Identifiant du compte WhatsApp Business (WABA ID) <input name="waba_id" inputmode="numeric" required></label>
+            <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
+            <button type="submit">Connecter</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>2. Votre agent</h2>
+        <form id="agent-form">
+          <label class="switch"><input type="checkbox" name="enabled"> L'agent répond automatiquement</label>
+          <label>Prénom de l'agent <input name="name" required maxlength="60"></label>
+          <label>Ton <input name="tone" maxlength="200" placeholder="chaleureux et professionnel"></label>
+          <label>Consignes
+            <textarea name="instructions" rows="5" maxlength="8000" placeholder="Ex. : Toujours proposer la livraison. Ne jamais accorder de remise. Paiement par Mobile Money uniquement."></textarea>
+          </label>
+          <label>Mots qui transfèrent le client à un humain (séparés par des virgules)
+            <input name="escalation_keywords">
+          </label>
+          <label>Message envoyé lors du transfert <input name="handoff_message" maxlength="500" required></label>
+          <button type="submit">Enregistrer</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>3. Questions fréquentes et infos boutique</h2>
+        <p class="hint">Livraison, retours, horaires, moyens de paiement… L'agent ne répond qu'avec ces informations.</p>
+        <ul id="faq" class="list"></ul>
+        <form id="faq-form">
+          <label>Sujet <input name="title" required maxlength="200" placeholder="Livraison"></label>
+          <label>Réponse <textarea name="content" rows="3" required maxlength="10000" placeholder="Livraison à Brazzaville en 24 h, 1 000 XAF."></textarea></label>
+          <button type="submit">Ajouter</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>4. Catalogue</h2>
+        <ul id="products" class="list"></ul>
+        <form id="product-form" class="grid">
+          <label class="wide">Produit <input name="name" required maxlength="200"></label>
+          <label>Prix <input name="price" type="number" min="0" step="any"></label>
+          <label>Devise <input name="currency" value="XAF" maxlength="3" required></label>
+          <label class="wide">Description <input name="description" maxlength="2000"></label>
+          <label class="switch wide"><input type="checkbox" name="in_stock" checked> En stock</label>
+          <button type="submit" class="wide">Ajouter</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot"><a href="/privacy">Politique de confidentialité</a></footer>
+  <script src="/app.js"></script>
+</body>
+</html>
