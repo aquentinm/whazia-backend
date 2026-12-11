@@ -11,7 +11,6 @@
     t.hidden = false;
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function api(method, path, body) {
@@ -77,9 +76,15 @@
   }
 
   // ---------- authentification ----------
-  function showAuth() {
-    $('#auth').hidden = false; $('#dash').hidden = true; $('#logout').hidden = true; $('#who').textContent = '';
+  // Page publique (présentation + connexion) ou espace marchand.
+  function setView(signedInView) {
+    $('#landing').hidden = signedInView; $('#nav').hidden = signedInView;
+    $('#app').hidden = !signedInView; $('#app-foot').hidden = !signedInView;
+    $('#dash').hidden = !signedInView; $('#logout').hidden = !signedInView;
+    if (!signedInView) $('#who').textContent = '';
   }
+
+  function showAuth() { setView(false); }
 
   function logout() {
     token = null;
@@ -87,10 +92,19 @@
     showAuth();
   }
 
-  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
-    $('#login-form').hidden = tab.dataset.tab !== 'login';
-    $('#register-form').hidden = tab.dataset.tab !== 'register';
+  function selectTab(name) {
+    document.querySelectorAll('.tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.tab === name);
+      t.setAttribute('aria-selected', String(t.dataset.tab === name));
+    });
+    $('#login-form').hidden = name !== 'login';
+    $('#register-form').hidden = name !== 'register';
+  }
+  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => selectTab(tab.dataset.tab)));
+  // Liens « Essai gratuit » / « Se connecter » de la page publique.
+  document.querySelectorAll('[data-auth]').forEach((a) => a.addEventListener('click', () => {
+    selectTab(a.dataset.auth);
+    setTimeout(() => { const f = $(`#${a.dataset.auth}-form input`); if (f) f.focus({ preventScroll: true }); }, 400);
   }));
 
   async function signedIn(data) {
@@ -322,7 +336,8 @@
   async function loadDashboard() {
     const me = await api('GET', '/auth/me');
     $('#who').textContent = me.name;
-    $('#auth').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false;
+    setView(true);
+    window.scrollTo(0, 0);
     await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts()]);
   }
 
@@ -370,6 +385,7 @@
   });
 
   // ---------- démarrage ----------
+  if (token) setView(true);
   if (token) loadDashboard().catch((err) => { toast(err.message, true); showAuth(); });
   else showAuth();
 })();

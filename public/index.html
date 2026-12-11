@@ -3,39 +3,280 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Whazia — Espace marchand</title>
+  <title>Whazia — Agent IA qui répond à vos clients sur WhatsApp</title>
+  <meta name="description" content="Whazia répond à vos clients sur WhatsApp, 24&nbsp;h/24, à partir de votre catalogue et de vos consignes. Pour les boutiques et PME d'Afrique centrale. Essai gratuit de 14 jours.">
+  <meta name="theme-color" content="#0b5d33">
+  <meta property="og:title" content="Whazia — Agent IA pour WhatsApp">
+  <meta property="og:description" content="Vos clients WhatsApp ont une réponse en quelques secondes, même la nuit. Essai gratuit de 14 jours.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23128c4a'/%3E%3Cpath d='M8 10h16v10H14l-5 4v-4H8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div id="toast" class="toast" hidden></div>
+
   <header class="top">
-    <span class="brand">Whazia</span>
+    <a class="brand" href="/" aria-label="Whazia, accueil">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16v10H14l-5 4v-4H8z" fill="#fff"/></svg>
+      Whazia
+    </a>
+    <nav id="nav" class="nav" aria-label="Navigation principale">
+      <a href="#fonctionnement" class="nav-link">Fonctionnement</a>
+      <a href="#tarifs" class="nav-link">Tarifs</a>
+      <a href="#faq-publique" class="nav-link">FAQ</a>
+      <a href="#compte" class="nav-link" data-auth="login">Se connecter</a>
+      <a href="#compte" class="btn btn-sm" data-auth="register">Essai gratuit</a>
+    </nav>
     <span id="who" class="who"></span>
     <button id="logout" class="link" hidden>Se déconnecter</button>
   </header>
 
-  <main>
-    <div id="toast" class="toast" hidden></div>
+  <div id="landing" class="lp">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span>Agent IA pour WhatsApp Business</p>
+          <h1>Vos clients WhatsApp ont une réponse en quelques secondes, <span class="hl">même à&nbsp;23&nbsp;h</span>.</h1>
+          <p class="lead">Whazia répond à votre place aux questions sur vos produits, vos prix, la livraison et le paiement, à partir de votre catalogue et de vos consignes. Quand un humain est nécessaire, il vous passe la main.</p>
+          <div class="cta-row">
+            <a href="#compte" class="btn btn-lg" data-auth="register">Démarrer l'essai gratuit</a>
+            <a href="#fonctionnement" class="btn btn-lg btn-ghost">Voir comment ça marche</a>
+          </div>
+          <ul class="reassure">
+            <li>14 jours offerts</li>
+            <li>50 conversations incluses</li>
+            <li>Rien à payer pour commencer</li>
+          </ul>
+        </div>
 
-    <!-- Connexion / inscription -->
-    <section id="auth" class="card narrow" hidden>
-      <div class="tabs">
-        <button class="tab active" data-tab="login">Se connecter</button>
-        <button class="tab" data-tab="register">Créer un compte</button>
+        <div class="hero-visual" aria-label="Exemple de conversation">
+          <div class="phone">
+            <div class="phone-head">
+              <span class="avatar">B</span>
+              <div><strong>Boutique Awa</strong><small>en ligne</small></div>
+            </div>
+            <div class="chat">
+              <p class="msg in">Bonsoir, la robe wax rouge est dispo en taille M ?<time>22:47</time></p>
+              <p class="msg out">Bonsoir ! Oui, la robe wax rouge est disponible en M à 15&nbsp;000&nbsp;FCFA. Livraison à Brazzaville en 24 h pour 1&nbsp;000&nbsp;FCFA. 😊<time>22:47</time></p>
+              <p class="msg in">Super. Je peux payer par Mobile Money ?<time>22:48</time></p>
+              <p class="msg out">Oui, MTN MoMo et Airtel Money sont acceptés. Je transmets votre commande à notre conseillère, elle vous confirme demain matin.<time>22:48</time></p>
+            </div>
+          </div>
+          <p class="caption">Exemple d'échange. L'agent répond avec les informations de <em>votre</em> boutique.</p>
+        </div>
       </div>
-      <form id="login-form">
-        <label>Email <input name="email" type="email" required autocomplete="email"></label>
-        <label>Mot de passe <input name="password" type="password" required autocomplete="current-password"></label>
-        <button type="submit">Se connecter</button>
-      </form>
-      <form id="register-form" hidden>
-        <label>Nom de la boutique <input name="name" required></label>
-        <label>Secteur <input name="sector" placeholder="Mode, cosmétiques, électronique…"></label>
-        <label>Email <input name="email" type="email" required autocomplete="email"></label>
-        <label>Mot de passe (8 caractères minimum) <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-        <button type="submit">Créer mon compte</button>
-      </form>
     </section>
 
+    <!-- Problème -->
+    <section class="band">
+      <div class="wrap band-grid">
+        <p class="band-title">Un message sans réponse, c'est souvent une vente perdue.</p>
+        <p>Vos clients écrivent le soir, le week-end, pendant que vous êtes occupé en boutique. Ils posent les mêmes questions : prix, taille, stock, livraison, paiement. Whazia s'en charge, pour que vous gardiez votre temps pour les commandes et les clients qui ont besoin de vous.</p>
+      </div>
+    </section>
+
+    <!-- Bénéfices -->
+    <section class="section" id="avantages">
+      <div class="wrap">
+        <p class="kicker">Pourquoi Whazia</p>
+        <h2 class="h2">Un vendeur disponible en permanence, qui connaît votre boutique</h2>
+        <div class="features">
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <h3>Réponse immédiate, 24&nbsp;h/24</h3>
+            <p>Le jour, la nuit, le dimanche : chaque client reçoit une réponse en quelques secondes au lieu d'attendre des heures.</p>
+          </article>
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+            <h3>Vos informations, pas d'invention</h3>
+            <p>L'agent répond uniquement avec votre catalogue, vos prix, votre stock et vos règles. S'il ne sait pas, il le dit.</p>
+          </article>
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 11l2 2 4-4"/></svg></span>
+            <h3>Un humain quand il le faut</h3>
+            <p>Réclamation, commande, cas délicat : l'agent transfère à votre équipe, avec le message de votre choix.</p>
+          </article>
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18l2-5 9-9 3 3-9 9z"/><path d="M14 6l3 3"/></svg></span>
+            <h3>Le ton de votre boutique</h3>
+            <p>Donnez-lui un prénom, un style et vos consignes : livraison offerte, pas de remise, paiement à la livraison…</p>
+          </article>
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/><circle cx="12" cy="12" r="9"/></svg></span>
+            <h3>Dans la langue du client</h3>
+            <p>Français par défaut. Si votre client écrit en anglais ou dans une autre langue, l'agent lui répond dans sa langue.</p>
+          </article>
+          <article class="feature">
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+            <h3>Votre numéro, l'API officielle</h3>
+            <p>Les messages partent de votre numéro WhatsApp Business, connecté via la plateforme officielle de Meta.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fonctionnement -->
+    <section class="section alt" id="fonctionnement">
+      <div class="wrap">
+        <p class="kicker">Fonctionnement</p>
+        <h2 class="h2">Prêt en 3 étapes, sans compétence technique</h2>
+        <ol class="steps">
+          <li class="step">
+            <span class="num">1</span>
+            <h3>Créez votre compte</h3>
+            <p>Nom de la boutique, email, mot de passe. Votre essai gratuit démarre immédiatement.</p>
+          </li>
+          <li class="step">
+            <span class="num">2</span>
+            <h3>Connectez votre numéro WhatsApp</h3>
+            <p>Reliez votre numéro WhatsApp Business depuis votre espace. Les instructions sont affichées à chaque étape.</p>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <h3>Ajoutez vos produits et activez l'agent</h3>
+            <p>Catalogue, prix, livraison, horaires, moyens de paiement. Activez l'agent : il répond dès le message suivant.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Tarifs -->
+    <section class="section" id="tarifs">
+      <div class="wrap">
+        <p class="kicker">Tarifs</p>
+        <h2 class="h2">Des formules simples, en FCFA</h2>
+        <p class="sub">Toutes les fonctionnalités dans chaque formule. Vous choisissez selon le nombre de conversations par mois.</p>
+        <div class="pricing">
+          <article class="price-card">
+            <h3>Starter</h3>
+            <p class="for">Pour démarrer</p>
+            <p class="amount"><strong>9&nbsp;900</strong> FCFA<span>/mois</span></p>
+            <p class="quota"><strong>150</strong> conversations par mois</p>
+            <a href="#compte" class="btn btn-outline" data-auth="register">Essayer gratuitement</a>
+          </article>
+          <article class="price-card featured">
+            <span class="badge">Recommandé</span>
+            <h3>Essentiel</h3>
+            <p class="for">Pour les boutiques qui vendent tous les jours</p>
+            <p class="amount"><strong>19&nbsp;900</strong> FCFA<span>/mois</span></p>
+            <p class="quota"><strong>400</strong> conversations par mois</p>
+            <a href="#compte" class="btn" data-auth="register">Essayer gratuitement</a>
+          </article>
+          <article class="price-card">
+            <h3>Pro</h3>
+            <p class="for">Pour les volumes importants</p>
+            <p class="amount"><strong>49&nbsp;900</strong> FCFA<span>/mois</span></p>
+            <p class="quota"><strong>1&nbsp;000</strong> conversations par mois</p>
+            <a href="#compte" class="btn btn-outline" data-auth="register">Essayer gratuitement</a>
+          </article>
+          <article class="price-card">
+            <h3>Business</h3>
+            <p class="for">Pour les enseignes à fort trafic</p>
+            <p class="amount"><strong>119&nbsp;000</strong> FCFA<span>/mois</span></p>
+            <p class="quota"><strong>3&nbsp;000</strong> conversations par mois</p>
+            <a href="#compte" class="btn btn-outline" data-auth="register">Essayer gratuitement</a>
+          </article>
+        </div>
+        <ul class="included">
+          <li>Agent IA sur votre numéro WhatsApp</li>
+          <li>Catalogue produits et FAQ de votre boutique</li>
+          <li>Transfert vers un humain</li>
+          <li>Au-delà du forfait : 50&nbsp;FCFA par conversation</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section alt" id="faq-publique">
+      <div class="wrap narrow-wrap">
+        <p class="kicker">Questions fréquentes</p>
+        <h2 class="h2">Vous vous posez sûrement ces questions</h2>
+        <div class="qa">
+          <details>
+            <summary>Qu'est-ce qu'une « conversation » ?</summary>
+            <p>C'est un échange avec un client. Il est compté une seule fois par tranche de 24 heures, quel que soit le nombre de messages échangés pendant ce temps.</p>
+          </details>
+          <details>
+            <summary>Comment fonctionne l'essai gratuit ?</summary>
+            <p>Vous profitez de Whazia pendant 14 jours, dans la limite de 50 conversations. Rien à payer pour commencer. À la fin, vous choisissez une formule si vous souhaitez continuer.</p>
+          </details>
+          <details>
+            <summary>L'agent peut-il donner un faux prix ou inventer une information ?</summary>
+            <p>Il est configuré pour répondre uniquement à partir de votre catalogue et des informations que vous avez saisies. Quand une information manque, il le dit et propose de transférer le client à votre équipe. Pensez à tenir vos prix et votre stock à jour.</p>
+          </details>
+          <details>
+            <summary>Puis-je reprendre la main sur une conversation ?</summary>
+            <p>Oui. Vous choisissez les mots qui déclenchent un transfert (par exemple « réclamation » ou « remboursement ») et le message envoyé au client à ce moment-là. L'agent peut aussi transférer de lui-même s'il ne peut pas aider.</p>
+          </details>
+          <details>
+            <summary>Que se passe-t-il si je dépasse mon forfait ?</summary>
+            <p>L'agent continue de répondre. Chaque conversation au-delà de votre forfait est facturée 50 FCFA. Votre consommation est visible à tout moment dans votre espace.</p>
+          </details>
+          <details>
+            <summary>De quoi ai-je besoin pour commencer ?</summary>
+            <p>D'un numéro WhatsApp Business relié à la plateforme WhatsApp de Meta, et des informations de votre boutique : produits, prix, livraison, paiement. Votre espace vous indique où trouver chaque élément.</p>
+          </details>
+          <details>
+            <summary>Comment se passe le paiement ?</summary>
+            <p>Les formules sont mensuelles et payées en FCFA depuis votre espace, via une page de paiement sécurisée. Vous pouvez changer de formule lors du renouvellement.</p>
+          </details>
+          <details>
+            <summary>Que deviennent les données de mes clients ?</summary>
+            <p>Elles servent uniquement à répondre à vos clients. Tous les détails figurent dans notre <a href="/privacy">politique de confidentialité</a>.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compte -->
+    <section class="section signup" id="compte">
+      <div class="wrap signup-grid">
+        <div class="signup-copy">
+          <h2 class="h2 light">Lancez votre agent WhatsApp aujourd'hui</h2>
+          <p>Créez votre compte, connectez votre numéro et laissez Whazia répondre pendant que vous vous occupez du reste.</p>
+          <ul class="checks">
+            <li>14 jours d'essai, 50 conversations</li>
+            <li>Rien à payer pour commencer</li>
+            <li>Formules de 9&nbsp;900 à 119&nbsp;000&nbsp;FCFA par mois</li>
+          </ul>
+        </div>
+
+        <!-- Connexion / inscription -->
+        <section id="auth" class="card auth-card">
+          <div class="tabs" role="tablist">
+            <button class="tab" data-tab="login">Se connecter</button>
+            <button class="tab active" data-tab="register">Créer un compte</button>
+          </div>
+          <form id="login-form" hidden>
+            <label>Email <input name="email" type="email" required autocomplete="email"></label>
+            <label>Mot de passe <input name="password" type="password" required autocomplete="current-password"></label>
+            <button type="submit" class="full">Se connecter</button>
+          </form>
+          <form id="register-form">
+            <label>Nom de la boutique <input name="name" required></label>
+            <label>Secteur <input name="sector" placeholder="Mode, cosmétiques, électronique…"></label>
+            <label>Email <input name="email" type="email" required autocomplete="email"></label>
+            <label>Mot de passe (8 caractères minimum) <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+            <button type="submit" class="full">Démarrer mon essai gratuit</button>
+            <p class="fine">En créant un compte, vous acceptez notre <a href="/privacy">politique de confidentialité</a>.</p>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <footer class="lp-foot">
+      <div class="wrap foot-grid">
+        <a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16v10H14l-5 4v-4H8z" fill="#fff"/></svg>Whazia</a>
+        <p>L'agent IA qui répond à vos clients sur WhatsApp.</p>
+        <nav><a href="#tarifs">Tarifs</a><a href="#faq-publique">FAQ</a><a href="/privacy">Confidentialité</a></nav>
+      </div>
+    </footer>
+  </div>
+
+  <main id="app" hidden>
     <!-- Tableau de bord -->
     <div id="dash" hidden>
       <section class="card" id="billing">
@@ -141,7 +382,7 @@
     </div>
   </main>
 
-  <footer class="foot"><a href="/privacy">Politique de confidentialité</a></footer>
+  <footer class="foot" id="app-foot" hidden><a href="/privacy">Politique de confidentialité</a></footer>
   <script src="/app.js"></script>
 </body>
 </html>
