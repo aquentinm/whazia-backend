@@ -91,7 +91,8 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 Prix, quotas et liens GoesPay : `src/services/billing-plans.js`.
 
 - **Conversation facturable** : un client à qui l'agent répond, comptée une fois par tranche de 24 h.
-- **Essai** : `TRIAL_DAYS` jours (14) et `TRIAL_CONVERSATIONS` conversations (50), sans moyen de paiement. Ensuite l'agent se met en pause ; les messages restent visibles et le marchand peut répondre lui-même.
+- **Essai** : `TRIAL_DAYS` jours (3) et `TRIAL_CONVERSATIONS` conversations (50), sans moyen de paiement. Ensuite l'agent se met en pause ; les messages restent visibles et le marchand peut répondre lui-même.
+- **Rappels** : 24 h avant la fin de l'essai et 24 h avant l'échéance de l'abonnement, un email est envoyé au marchand (via Resend : `RESEND_API_KEY`, `MAIL_FROM`) et un bandeau rouge s'affiche dans son espace. Un seul rappel par échéance (table `billing_reminders`).
 - **Dépassement** : l'agent ne s'arrête pas. Chaque conversation au-delà du quota coûte `OVERAGE_PRICE` (50 FCFA) et s'ajoute au renouvellement suivant. Alertes à 80 % et 100 % dans l'espace marchand.
 - **Cycles** de 30 jours. Échéance dépassée : sursis de `GRACE_DAYS` jours (3), puis pause de l'agent.
 - **Paiement** (`src/services/payments/`) : interface commune, deux prestataires.

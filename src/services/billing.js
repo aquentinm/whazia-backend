@@ -73,7 +73,8 @@ async function getState(merchantId, now = new Date(), q = db) {
         used, included: config.TRIAL_CONVERSATIONS, overage: 0, period_start: sub.created_at, period_end: trialEnds,
       },
       alert: !timeLeft ? 'trial_ended' : !quotaLeft ? 'trial_quota_reached'
-        : used >= 0.8 * config.TRIAL_CONVERSATIONS ? 'near_quota' : null,
+        : trialEnds - now < DAY ? 'trial_ending'
+          : used >= 0.8 * config.TRIAL_CONVERSATIONS ? 'near_quota' : null,
       can_start_conversation: timeLeft && quotaLeft,
       can_continue_conversation: timeLeft,
       overage_due: { units: 0, amount: 0 },
@@ -93,6 +94,7 @@ async function getState(merchantId, now = new Date(), q = db) {
   let alert = null;
   if (status === 'expired') alert = 'expired';
   else if (status === 'past_due') alert = 'past_due';
+  else if (paidUntil - now < DAY) alert = 'renew_tomorrow';
   else if (overage > 0) alert = 'over_quota';
   else if (used >= 0.8 * plan.conversations) alert = 'near_quota';
   else if (paidUntil - now < 5 * DAY) alert = 'renew_soon';

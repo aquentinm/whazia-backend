@@ -33,10 +33,15 @@ const schema = z.object({
   META_GRAPH_URL: z.string().default('https://graph.facebook.com'),
 
   // Abonnements
-  TRIAL_DAYS: z.coerce.number().int().min(0).default(14),
+  TRIAL_DAYS: z.coerce.number().int().min(0).default(3),
   TRIAL_CONVERSATIONS: z.coerce.number().int().min(0).default(50),
   OVERAGE_PRICE: z.coerce.number().int().min(0).default(50),
   GRACE_DAYS: z.coerce.number().int().min(0).default(3),
+  // Rappels par email 24 h avant la fin de l'essai ou de l'abonnement (Resend).
+  // Sans clé, seul le bandeau de l'espace marchand prévient.
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  REMINDER_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(30),
   // Jeton d'accès à /admin (activation manuelle des abonnements). Absent = admin désactivé.
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
 
