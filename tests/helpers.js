@@ -44,7 +44,7 @@ function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails
     if (u.includes('/subscribed_apps')) {
       return subscribeFails ? json({ error: { message: 'Invalid parameter' } }, 400) : json({ success: true });
     }
-    if (u.includes('/messages') && body?.type === 'text') return json({ messages: [{ id: `wamid.out.${++n}` }] });
+    if (u.includes('/messages') && ['text', 'interactive'].includes(body?.type)) return json({ messages: [{ id: `wamid.out.${++n}` }] });
     if (opts.method === 'GET') return json({ display_phone_number: '+243 900 000 000', verified_name: 'Boutique Test' });
     return json({ success: true });
   });

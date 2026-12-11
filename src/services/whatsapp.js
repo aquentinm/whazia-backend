@@ -41,6 +41,49 @@ async function sendText({ phoneNumberId, token, to, text }) {
   return data?.messages?.[0]?.id ?? null;
 }
 
+// Message avec un bouton qui ouvre un lien (type interactif « cta_url »),
+// autorisé dans la fenêtre de 24 h après le dernier message du client.
+async function sendCtaUrl({ phoneNumberId, token, to, text, label, url }) {
+  const data = await graph('POST', `${phoneNumberId}/messages`, token, {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'cta_url',
+      body: { text },
+      action: { name: 'cta_url', parameters: { display_text: label, url } },
+    },
+  });
+  return data?.messages?.[0]?.id ?? null;
+}
+
+// Repère un lien unique dans une réponse et prépare le bouton qui le remplace.
+// Plusieurs liens différents ou texte trop long : null (envoi en texte simple).
+const URL_RE = /https?:\/\/[^\s<>()"']+/gi;
+const SIGNUP_RE = /inscri|register|signup|sign-up|essai|trial/i;
+function linkToButton(text) {
+  const urls = [...new Set((text.match(URL_RE) || []).map((u) => u.replace(/[.,;:!?»]+$/, '')))];
+  if (urls.length !== 1) return null;
+  const url = urls[0];
+  let host;
+  try { host = new URL(url).host; } catch { return null; }
+  const appHost = (() => { try { return config.APP_URL ? new URL(config.APP_URL).host : null; } catch { return null; } })();
+  const label = (appHost && host === appHost) || SIGNUP_RE.test(url) ? "S'inscrire" : 'Ouvrir le lien';
+  const body = text
+    .replace(/\[([^\]]+)\]\(\s*https?:\/\/[^)]*\)/g, '$1')
+    .split(url).join('')
+    .replace(/[<(\[]\s*[>)\]]/g, '')
+    .replace(/[ \t]*:[ \t]*$/gm, '.')
+    .replace(/[ \t]*:[ \t]*([.,;!?])/g, '$1')
+    .replace(/[ \t]+([.,])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim() || 'Cliquez sur le bouton ci-dessous.';
+  if (body.length > 1024) return null;
+  return { text: body, label, url };
+}
+
 // Marque le message comme lu et affiche « en train d'écrire » pendant que l'IA répond.
 async function markReadWithTyping({ phoneNumberId, token, messageId }) {
   return graph('POST', `${phoneNumberId}/messages`, token, {
@@ -159,5 +202,5 @@ function messageToText(msg) {
 }
 
 module.exports = {
-  verifySignature, sendText, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
+  verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
 };

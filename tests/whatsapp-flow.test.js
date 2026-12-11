@@ -4,6 +4,7 @@ const {
 } = require('./helpers');
 const { processWebhook, matchKeyword } = require('../src/services/conversations');
 const { buildMessages } = require('../src/services/agent');
+const { linkToButton } = require('../src/services/whatsapp');
 
 let merchant;
 let meta;
@@ -93,6 +94,21 @@ describe('agent IA', () => {
     await processWebhook(inboundPayload({ phoneNumberId: '999' }));
     expect(reqs).toHaveLength(0);
     expect(await conversations()).toHaveLength(0);
+  });
+
+  test("un lien dans la réponse devient un bouton « S'inscrire »", async () => {
+    fakeClaude(textReply('Créez votre compte ici : https://whazia.example/inscription'));
+    await processWebhook(inboundPayload({ text: 'Comment je m\'inscris ?' }));
+    const [out] = meta.calls.filter((c) => c.body?.type === 'interactive');
+    expect(out.body).toMatchObject({
+      to: '243810000001',
+      interactive: {
+        type: 'cta_url',
+        body: { text: 'Créez votre compte ici.' },
+        action: { name: 'cta_url', parameters: { display_text: "S'inscrire", url: 'https://whazia.example/inscription' } },
+      },
+    });
+    expect(meta.sent()).toHaveLength(0);
   });
 
   test('agent désactivé : message stocké, pas de réponse', async () => {
@@ -198,6 +214,14 @@ describe('conseiller humain', () => {
 });
 
 describe('unitaires', () => {
+  test('linkToButton : un seul lien, libellé adapté', () => {
+    expect(linkToButton('Voir [la fiche](https://shop.example/robe). Merci !'))
+      .toEqual({ text: 'Voir la fiche. Merci !', label: 'Ouvrir le lien', url: 'https://shop.example/robe' });
+    expect(linkToButton('Essai gratuit : https://x.example/register.')).toMatchObject({ text: 'Essai gratuit.', label: "S'inscrire" });
+    expect(linkToButton('https://a.example et https://b.example')).toBeNull();
+    expect(linkToButton('Pas de lien')).toBeNull();
+  });
+
   test('matchKeyword ignore accents et casse, mots entiers', () => {
     expect(matchKeyword('Je veux un REMBOURSEMENT', ['remboursement'])).toBe('remboursement');
     expect(matchKeyword('reclamation svp', ['réclamation'])).toBe('réclamation');
