@@ -8,6 +8,7 @@ const config = require('../../config');
 const providers = {
   manual: require('./manual'),
   goespay: require('./goespay'),
+  chariow: require('./chariow'),
   pawapay: require('./pawapay'),
 };
 

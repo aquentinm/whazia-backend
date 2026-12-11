@@ -42,7 +42,17 @@ const schema = z.object({
 
   // Paiement : goespay (lien de paiement par formule, confirmé par l'admin),
   // manual (virement Mobile Money confirmé par l'admin) ou pawapay (automatique)
-  PAYMENT_PROVIDER: z.enum(['goespay', 'manual', 'pawapay']).default('goespay'),
+  PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay']).default('goespay'),
+  // Chariow : activation automatique (Pulse signé + vérification de la vente par l'API)
+  CHARIOW_API_KEY: z.string().optional(),
+  CHARIOW_PULSE_SECRET: z.string().optional(),
+  CHARIOW_BASE_URL: z.string().default('https://api.chariow.com/v1'),
+  CHARIOW_PRODUCT_STARTER: z.string().optional(),
+  CHARIOW_PRODUCT_ESSENTIEL: z.string().optional(),
+  CHARIOW_PRODUCT_PRO: z.string().optional(),
+  CHARIOW_PRODUCT_BUSINESS: z.string().optional(),
+  // Adresse publique de Whazia (retour après paiement), ex. https://web-production-052c8737.up.railway.app
+  APP_URL: z.string().optional(),
   MANUAL_PAYMENT_MTN: z.string().optional(),
   MANUAL_PAYMENT_AIRTEL: z.string().optional(),
   MANUAL_PAYMENT_NAME: z.string().optional(),
@@ -53,6 +63,12 @@ const schema = z.object({
 const parsed = schema
   .refine((c) => c.PAYMENT_PROVIDER !== 'pawapay' || c.PAWAPAY_API_TOKEN, {
     path: ['PAWAPAY_API_TOKEN'], message: 'requis quand PAYMENT_PROVIDER=pawapay',
+  })
+  .refine((c) => c.PAYMENT_PROVIDER !== 'chariow'
+    || (c.CHARIOW_API_KEY && c.CHARIOW_PULSE_SECRET && c.CHARIOW_PRODUCT_STARTER && c.CHARIOW_PRODUCT_ESSENTIEL
+      && c.CHARIOW_PRODUCT_PRO && c.CHARIOW_PRODUCT_BUSINESS), {
+    path: ['CHARIOW_API_KEY'],
+    message: 'PAYMENT_PROVIDER=chariow exige CHARIOW_API_KEY, CHARIOW_PULSE_SECRET et les 4 CHARIOW_PRODUCT_*',
   })
   .safeParse(process.env);
 if (!parsed.success) {

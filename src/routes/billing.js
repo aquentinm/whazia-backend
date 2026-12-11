@@ -28,6 +28,7 @@ router.get('/', async (req, res) => {
     plans: billing.publicPlans(),
     payment_provider: config.PAYMENT_PROVIDER,
     fixed_amount: Boolean(payments.current().fixedAmount),
+    needs_phone: Boolean(payments.current().needsPhone || payments.current().name === 'pawapay'),
     pending_payment: await pendingPayment(req.merchantId),
   });
 });
@@ -52,12 +53,14 @@ router.post('/checkout', validate(checkoutSchema), async (req, res) => {
   if (provider.name === 'pawapay' && (!phone || !operator)) {
     throw new HttpError(400, 'Indiquez votre numéro MTN ou Airtel Money');
   }
+  if (provider.needsPhone && !phone) throw new HttpError(400, 'Indiquez votre numéro de téléphone');
+  const { rows: [customer] } = await db.query('SELECT name, email FROM merchants WHERE id = $1', [req.merchantId]);
   // Un seul paiement en attente à la fois : le précédent est annulé.
   await db.query(
     `UPDATE payments SET status = 'canceled' WHERE merchant_id = $1 AND status = 'pending'`, [req.merchantId],
   );
   const payment = await billing.createPayment({
-    merchantId: req.merchantId, planId: plan, months, phone, operator, provider,
+    merchantId: req.merchantId, planId: plan, months, phone, operator, provider, customer,
   });
   const out = Object.fromEntries(billing.PAYMENT_FIELDS.split(',').map((f) => f.trim()).map((f) => [f, payment[f]]));
   res.status(201).json({
