@@ -4,13 +4,7 @@ const config = require('../config');
 const logger = require('../logger');
 const { HttpError } = require('../lib/http-error');
 const payments = require('./payments');
-
-// Formules (XAF / mois). Le dépassement est facturé OVERAGE_PRICE par conversation.
-const PLANS = {
-  essentiel: { id: 'essentiel', name: 'Essentiel', price: 15000, conversations: 300 },
-  pro: { id: 'pro', name: 'Pro', price: 45000, conversations: 1000 },
-  business: { id: 'business', name: 'Business', price: 120000, conversations: 3000 },
-};
+const { PLANS } = require('./billing-plans');
 
 const DAY = 24 * 3600 * 1000;
 const CYCLE = 30 * DAY;
@@ -152,6 +146,12 @@ async function createPayment({
   const plan = PLANS[planId];
   if (!plan) throw new HttpError(400, 'Formule inconnue');
   const state = await getState(merchantId, now);
+  // Lien de paiement à montant fixe (GoesPay) : un mois, le dépassement reste dû à part.
+  if (provider.fixedAmount && amountOverride === null) {
+    months = 1;
+    state.overage_due = { units: 0, amount: 0 };
+    state._overageUntil = null;
+  }
   const planAmount = plan.price * months;
   const amount = amountOverride ?? planAmount + state.overage_due.amount;
   const { rows: [payment] } = await db.query(

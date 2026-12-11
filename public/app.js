@@ -203,7 +203,7 @@
     const f = $('#checkout-form');
     const plan = billingData.plans.find((p) => p.id === (f.plan && f.plan.value));
     if (!plan) { $('#checkout-total').textContent = ''; return; }
-    const due = billingData.subscription.overage_due;
+    const due = billingData.fixed_amount ? { units: 0, amount: 0 } : billingData.subscription.overage_due;
     const total = plan.price * Number(f.months.value) + due.amount;
     $('#checkout-total').textContent = `Total : ${fcfa(total)}${due.units ? ` (dont ${due.units} conversations en dépassement : ${fcfa(due.amount)})` : ''}`;
   }
@@ -222,6 +222,13 @@
         className: 'hint', textContent: `${p.conversations.toLocaleString('fr-FR')} conversations, puis ${p.overage_price} FCFA l'unité`,
       });
       label.append(input, title, price, sub);
+      // Lien de paiement par formule : un bouton « Payer » par carte, le lien n'est jamais affiché.
+      if (billingData.fixed_amount) {
+        input.hidden = true;
+        const pay = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Payer', className: 'pay' });
+        pay.addEventListener('click', () => withButton(pay, () => payWithLink(p.id)));
+        label.append(pay);
+      }
       return label;
     }));
   }
@@ -231,6 +238,8 @@
     if (!p) return;
     $('#pending-text').textContent = p.instructions
       || `Paiement ${p.reference} de ${fcfa(p.amount)} en attente de confirmation.`;
+    $('#pending-link').hidden = !p.payment_url;
+    if (p.payment_url) $('#pending-link').href = p.payment_url;
   }
 
   async function loadBilling() {
@@ -247,6 +256,10 @@
     $('#sub-banner').hidden = !alert;
     if (alert) { $('#sub-banner').className = `banner ${alert[0]}`; $('#sub-banner').textContent = alert[1]; }
     $('#momo-fields').hidden = billingData.payment_provider !== 'pawapay';
+    $('#months-field').hidden = billingData.fixed_amount;
+    $('#checkout-submit').hidden = billingData.fixed_amount;
+    $('#checkout-total').hidden = billingData.fixed_amount;
+    if (billingData.fixed_amount) $('#checkout-form').months.value = '1';
     $('#checkout-form').phone.required = billingData.payment_provider === 'pawapay';
     renderPlans(billingData.plans, s.plan && s.plan.id);
     updateTotal();
@@ -260,6 +273,19 @@
       `${fcfa(p.amount)} · ${LABEL[p.status]}`,
       `${day(p.created_at)} · formule ${p.plan}, ${p.months} mois · réf. ${p.reference}${p.failure_reason ? ` · ${p.failure_reason}` : ''}`,
     ));
+  }
+
+  // Ouvre l'onglet tout de suite (sinon le navigateur bloque la fenêtre), puis y charge le lien.
+  async function payWithLink(planId) {
+    const tab = window.open('', '_blank');
+    let p;
+    try {
+      p = await api('POST', '/billing/checkout', { plan: planId });
+    } catch (err) { if (tab) tab.close(); throw err; }
+    if (tab && p.payment_url) { tab.opener = null; tab.location.href = p.payment_url; }
+    await loadBilling();
+    $('#plans-box').open = false;
+    toast(`Paiement ouvert dans un nouvel onglet. Référence : ${p.reference}`);
   }
 
   onSubmit($('#checkout-form'), async (f) => {

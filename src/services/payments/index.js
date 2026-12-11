@@ -7,6 +7,7 @@ const config = require('../../config');
 // Un paiement « completed » prolonge l'abonnement (services/billing.completePayment).
 const providers = {
   manual: require('./manual'),
+  goespay: require('./goespay'),
   pawapay: require('./pawapay'),
 };
 

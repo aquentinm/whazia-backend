@@ -40,8 +40,9 @@ const schema = z.object({
   // Jeton d'accès à /admin (activation manuelle des abonnements). Absent = admin désactivé.
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
 
-  // Paiement : manual (virement Mobile Money confirmé par l'admin) ou pawapay
-  PAYMENT_PROVIDER: z.enum(['manual', 'pawapay']).default('manual'),
+  // Paiement : goespay (lien de paiement par formule, confirmé par l'admin),
+  // manual (virement Mobile Money confirmé par l'admin) ou pawapay (automatique)
+  PAYMENT_PROVIDER: z.enum(['goespay', 'manual', 'pawapay']).default('goespay'),
   MANUAL_PAYMENT_MTN: z.string().optional(),
   MANUAL_PAYMENT_AIRTEL: z.string().optional(),
   MANUAL_PAYMENT_NAME: z.string().optional(),
