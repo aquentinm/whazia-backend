@@ -40,7 +40,8 @@ const schema = z.object({
   META_GRAPH_URL: z.string().default('https://graph.facebook.com'),
 
   // Abonnements
-  TRIAL_DAYS: z.coerce.number().int().min(0).default(3),
+  // Essai plafonné à 3 jours, même si une valeur plus grande est configurée.
+  TRIAL_DAYS: z.coerce.number().int().min(0).default(3).transform((d) => Math.min(d, 3)),
   TRIAL_CONVERSATIONS: z.coerce.number().int().min(0).default(50),
   OVERAGE_PRICE: z.coerce.number().int().min(0).default(50),
   GRACE_DAYS: z.coerce.number().int().min(0).default(3),

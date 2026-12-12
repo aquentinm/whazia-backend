@@ -86,10 +86,11 @@ describe('essai gratuit', () => {
     expect((await getBilling()).subscription.alert).toBe('trial_quota_reached');
   });
 
-  test("l'admin peut prolonger l'essai", async () => {
-    await db.query("UPDATE subscriptions SET trial_ends_at = now() - interval '1 day'");
+  test("l'essai ne peut pas être prolongé depuis l'admin", async () => {
+    const before = (await getBilling()).subscription.trial_ends_at;
     const res = await request(app).post(`/api/v1/admin/merchants/${mid()}/trial`).set(ADMIN).send({ days: 7 });
-    expect(res.body.status).toBe('trialing');
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect((await getBilling()).subscription.trial_ends_at).toBe(before);
   });
 });
 
@@ -107,7 +108,12 @@ describe('rappels 24 h avant la fin', () => {
   });
   afterEach(() => { Object.assign(config, { RESEND_API_KEY: undefined, MAIL_FROM: undefined }); });
 
-  test("l'essai dure 3 jours", () => { expect(config.TRIAL_DAYS).toBe(3); });
+  test("l'essai dure 3 jours, jamais plus", () => {
+    expect(config.TRIAL_DAYS).toBe(3);
+    process.env.TRIAL_DAYS = '14';
+    jest.isolateModules(() => { expect(require('../src/config').TRIAL_DAYS).toBe(3); });
+    delete process.env.TRIAL_DAYS;
+  });
 
   test("fin d'essai : un seul email, envoyé moins de 24 h avant, et bandeau rouge", async () => {
     expect((await runReminders()).due).toBe(0); // essai de 3 jours : trop tôt
