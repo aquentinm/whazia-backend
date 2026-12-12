@@ -81,7 +81,7 @@
     $('#landing').hidden = signedInView; $('#nav').hidden = signedInView;
     $('#app').hidden = !signedInView; $('#app-foot').hidden = !signedInView;
     $('#dash').hidden = !signedInView; $('#logout').hidden = !signedInView;
-    if (!signedInView) $('#who').textContent = '';
+    if (!signedInView) { $('#who').textContent = ''; $('#plan-badge').hidden = true; }
     window.dispatchEvent(new Event('whazia:auth'));
   }
 
@@ -393,6 +393,31 @@
     past_due: (s) => `Formule ${s.plan.name} échue le ${day(s.paid_until)}.`,
     expired: () => 'Abonnement expiré.',
   };
+  // Badge de la formule, sous le nom de la boutique (en-tête).
+  function renderPlanBadge(s) {
+    const b = $('#plan-badge');
+    let tier = 'trial'; let long; let short; let state = '';
+    if (s.status === 'trialing') {
+      const days = Math.ceil((new Date(s.trial_ends_at) - Date.now()) / 86400000);
+      long = `Essai gratuit · ${days <= 1 ? 'dernier jour' : `${days} jours restants`}`;
+      short = `Essai · ${days <= 1 ? 'dernier jour' : `${days} j`}`;
+    } else if (s.status === 'trial_ended') {
+      long = short = 'Essai terminé'; state = 'off';
+    } else {
+      tier = s.plan.id;
+      const suffix = s.status === 'past_due' ? ' · échue' : s.status === 'expired' ? ' · expirée' : '';
+      long = `Formule ${s.plan.name}${suffix}`; short = `${s.plan.name}${suffix}`;
+      if (s.status === 'past_due') state = 'late';
+      if (s.status === 'expired') state = 'off';
+    }
+    // Version longue sur ordinateur, courte sur mobile.
+    const span = (cls, t) => Object.assign(document.createElement('span'), { className: cls, textContent: t });
+    b.replaceChildren(span('pb-long', long), span('pb-short', short));
+    b.className = `plan-badge tier-${tier}${state ? ` is-${state}` : ''}`;
+    b.hidden = false;
+  }
+  $('#plan-badge').addEventListener('click', () => $('#billing').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+
   const ALERTS = {
     trial_ended: ['bad', "Votre essai gratuit est terminé : l'agent ne répond plus. Choisissez une formule pour le réactiver."],
     trial_quota_reached: ['bad', "Vous avez utilisé toutes les conversations de l'essai : l'agent ne répond plus aux nouveaux clients. Choisissez une formule pour continuer."],
@@ -453,6 +478,7 @@
     billingData = await api('GET', '/billing');
     const s = billingData.subscription;
     $('#sub-status').textContent = STATUS[s.status](s);
+    renderPlanBadge(s);
     const pct = s.usage.included ? Math.min(100, (s.usage.used / s.usage.included) * 100) : 100;
     $('#sub-meter').style.width = `${pct}%`;
     $('#sub-meter').className = s.usage.overage > 0 ? 'over' : '';
