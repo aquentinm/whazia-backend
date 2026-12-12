@@ -8,7 +8,8 @@
   <meta name="theme-color" content="#0b5d33">
   <meta property="og:title" content="Whazia — Agent IA pour WhatsApp">
   <meta property="og:description" content="Vos clients WhatsApp ont une réponse en quelques secondes, même la nuit. Essai gratuit de 3 jours.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23128c4a'/%3E%3Cpath d='M8 10h16v10H14l-5 4v-4H8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
@@ -19,7 +20,7 @@
 
   <header class="top">
     <a class="brand" href="/" aria-label="Whazia, accueil">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16v10H14l-5 4v-4H8z" fill="#fff"/></svg>
+      <img class="logo" src="/logo.svg" alt="">
       Whazia
     </a>
     <nav id="nav" class="nav" aria-label="Navigation principale">
@@ -281,7 +282,7 @@
 
     <footer class="lp-foot">
       <div class="wrap foot-grid">
-        <a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16v10H14l-5 4v-4H8z" fill="#fff"/></svg>Whazia</a>
+        <a class="brand" href="/"><img class="logo" src="/logo.svg" alt="">Whazia</a>
         <p>L'agent IA qui répond à vos clients sur WhatsApp.</p>
         <nav><a href="#tarifs">Tarifs</a><a href="#faq-publique">FAQ</a><a href="/privacy">Confidentialité</a></nav>
       </div>
@@ -331,7 +332,7 @@
       <section class="card">
         <h2>1. Votre agent</h2>
         <div class="setup-cta">
-          <span class="julie-avatar" aria-hidden="true">J</span>
+          <span class="julie-avatar" aria-hidden="true"></span>
           <div>
             <strong>Laissez Julie configurer votre agent</strong>
             <p class="hint">Julie vous pose quelques questions sur votre activité et vous conseille la formule adaptée. Julien, notre expert, rédige ensuite les consignes, les informations de la boutique et vos produits. Vous relisez tout avant d'enregistrer.</p>
@@ -447,7 +448,7 @@
   <!-- Configuration de l'agent avec Julie (entretien) puis Julien (rédaction) -->
   <dialog id="setup" class="setup" aria-label="Configurer mon agent avec Julie">
     <header class="julie-head">
-      <span class="julie-avatar" aria-hidden="true">J</span>
+      <span class="julie-avatar" aria-hidden="true"></span>
       <div><strong id="setup-title">Julie</strong><small id="setup-sub">Conseillère clientèle · configuration de votre agent</small></div>
       <button type="button" id="setup-close" class="julie-x" aria-label="Fermer">×</button>
     </header>
