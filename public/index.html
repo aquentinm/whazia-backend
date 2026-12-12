@@ -356,7 +356,15 @@
 
       <section class="card">
         <h2>1. Votre agent</h2>
-        <p class="hint">Commencez ici : présentez votre activité à votre agent en quelques phrases, puis complétez les étapes 2 et 3. Il saura alors répondre à vos clients.</p>
+        <div class="setup-cta">
+          <span class="julie-avatar" aria-hidden="true">J</span>
+          <div>
+            <strong>Laissez Julie configurer votre agent</strong>
+            <p class="hint">Julie vous pose quelques questions sur votre activité et vous conseille la formule adaptée. Julien, notre expert, rédige ensuite les consignes, les informations de la boutique et vos produits. Vous relisez tout avant d'enregistrer.</p>
+          </div>
+          <button type="button" id="setup-open">Configurer mon agent</button>
+        </div>
+        <p class="hint">Ou remplissez vous-même les champs ci-dessous et les étapes 2 et 3. Votre agent saura alors répondre à vos clients.</p>
         <form id="agent-form">
           <label class="switch"><input type="checkbox" name="enabled"> L'agent répond automatiquement</label>
           <label>Prénom de l'agent <input name="name" required maxlength="60"></label>
@@ -433,8 +441,58 @@
     </div>
   </main>
 
+  <!-- Configuration de l'agent avec Julie (entretien) puis Julien (rédaction) -->
+  <dialog id="setup" class="setup" aria-label="Configurer mon agent avec Julie">
+    <header class="julie-head">
+      <span class="julie-avatar" aria-hidden="true">J</span>
+      <div><strong id="setup-title">Julie</strong><small id="setup-sub">Conseillère clientèle · configuration de votre agent</small></div>
+      <button type="button" id="setup-close" class="julie-x" aria-label="Fermer">×</button>
+    </header>
+    <div id="setup-chat" class="setup-body">
+      <div id="setup-log" class="julie-log" aria-live="polite"></div>
+      <div id="setup-plan" class="setup-plan" hidden>
+        <span id="setup-plan-text"></span>
+        <button type="button" id="setup-plan-btn" class="link">Voir la formule</button>
+      </div>
+      <div id="setup-retry-box" class="setup-retry" hidden>
+        <button type="button" id="setup-retry">Relancer Julien</button>
+      </div>
+      <form id="setup-form" class="julie-form">
+        <textarea id="setup-input" rows="1" maxlength="4000" placeholder="Votre réponse…" aria-label="Votre réponse" required></textarea>
+        <button type="submit" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button>
+      </form>
+      <p class="julie-note">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. <button type="button" id="setup-restart" class="link">Recommencer</button></p>
+    </div>
+    <div id="setup-review" class="setup-body setup-review" hidden>
+      <div class="setup-scroll">
+        <p class="hint">Voici la configuration préparée par Julien. Relisez-la, corrigez ce qui doit l'être, puis enregistrez. Rien n'est modifié avant votre validation.</p>
+        <div id="setup-todo" class="banner" hidden></div>
+        <h3>Votre agent</h3>
+        <form id="setup-agent">
+          <label>Prénom de l'agent <input name="name" required maxlength="60"></label>
+          <label>Ton <input name="tone" maxlength="200"></label>
+          <label>Activité et consignes <textarea name="instructions" rows="9" maxlength="8000"></textarea></label>
+          <label>Mots qui transfèrent le client à un humain (séparés par des virgules) <input name="escalation_keywords"></label>
+          <label>Message envoyé lors du transfert <input name="handoff_message" required maxlength="500"></label>
+        </form>
+        <h3>Informations de la boutique</h3>
+        <div id="setup-kb"></div>
+        <button type="button" id="setup-kb-add" class="link">+ Ajouter une information</button>
+        <h3>Produits et services</h3>
+        <div id="setup-products"></div>
+        <button type="button" id="setup-product-add" class="link">+ Ajouter un produit</button>
+        <p class="hint">Les informations et produits portant le même titre ou le même nom qu'un élément existant le remplacent ; les autres sont ajoutés.</p>
+      </div>
+      <div class="setup-actions">
+        <button type="button" id="setup-back" class="link">Revenir à la conversation</button>
+        <button type="button" id="setup-apply">Enregistrer la configuration</button>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="foot" id="app-foot" hidden><a href="/privacy">Politique de confidentialité</a></footer>
   <script src="/app.js"></script>
   <script src="/julie.js"></script>
+  <script src="/setup.js"></script>
 </body>
 </html>
