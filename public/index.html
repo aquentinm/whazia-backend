@@ -83,50 +83,10 @@
     <section class="section demo-section">
       <div class="wrap">
         <p class="kicker">Démo</p>
-        <h2 class="h2">Whazia en action, en 25 secondes</h2>
-        <div class="player" id="demo"><div id="demo-player" aria-label="Vidéo de démonstration animée : un client écrit sur WhatsApp, l'agent répond puis transfère à un conseiller">
-          <div class="stage">
-            <div class="stage-copy">
-              <span class="rec"><span></span>Démo</span>
-              <ol class="demo-steps">
-                <li data-from="0" data-to="3800"><span>1</span><div><strong>Le client écrit, même à 22 h 47</strong><small>Sur votre numéro WhatsApp Business.</small></div></li>
-                <li data-from="3800" data-to="11800"><span>2</span><div><strong>L'agent répond en quelques secondes</strong><small>Avec vos prix, votre stock et votre livraison.</small></div></li>
-                <li data-from="11800" data-to="99999"><span>3</span><div><strong>Il passe la main à votre équipe</strong><small>Pour conclure la vente ou traiter un cas délicat.</small></div></li>
-              </ol>
-            </div>
-            <div class="demo-phone" aria-hidden="true">
-              <div class="phone-head">
-                <span class="avatar">B</span>
-                <div><strong>Boutique Awa</strong><small id="demo-status">en ligne</small></div>
-              </div>
-              <div class="demo-chat" id="demo-chat">
-                <p class="msg in" data-at="800">Bonsoir 👋 Vous avez la robe wax rouge en taille M&nbsp;?<time>22:47</time></p>
-                <p class="msg out" data-at="3800" data-typing="1800"><b class="who-ai">Agent IA</b>Bonsoir&nbsp;! Oui, disponible en M à 15&nbsp;000&nbsp;FCFA. Livraison à Brazzaville en 24&nbsp;h pour 1&nbsp;000&nbsp;FCFA. 😊<time>22:47</time></p>
-                <p class="msg in" data-at="7400">Je la prends&nbsp;! Je peux payer à la livraison&nbsp;?<time>22:48</time></p>
-                <p class="msg out" data-at="10400" data-typing="1700"><b class="who-ai">Agent IA</b>Parfait&nbsp;! Je transmets votre commande à Grâce, notre conseillère.<time>22:48</time></p>
-                <p class="sys" data-at="11800">Conversation transférée à l'équipe</p>
-                <p class="msg out human" data-at="15000" data-typing="2400"><b class="who-human">Grâce · Boutique Awa</b>Bonsoir, c'est Grâce 🙂 Oui, paiement à la livraison. Quelle est votre adresse&nbsp;?<time>22:49</time></p>
-                <p class="msg in" data-at="18400">Moungali, près du marché. Merci beaucoup&nbsp;!<time>22:50</time></p>
-                <p class="typing" id="demo-typing"><span></span><span></span><span></span></p>
-              </div>
-            </div>
-            <div class="endcard" id="demo-end" data-at="21000">
-              <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16v10H14l-5 4v-4H8z" fill="#fff"/></svg>
-              <p class="end-title">Vos clients servis en quelques secondes.<br>Vous gardez la main.</p>
-              <div class="end-cta">
-                <a href="#compte" class="btn btn-lg" data-auth="register">Démarrer l'essai gratuit</a>
-                <button type="button" class="btn btn-lg btn-ghost" id="demo-replay-end">Revoir la démo</button>
-              </div>
-            </div>
-          </div>
-          <div class="controls">
-            <button type="button" id="demo-toggle" class="ctrl" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h3v14H7zM14 5h3v14h-3z"/><path class="i-play" d="M8 5l11 7-11 7z"/></svg></button>
-            <div class="bar" aria-hidden="true"><div id="demo-progress"></div></div>
-            <span class="clock" id="demo-clock">0:00</span>
-            <button type="button" id="demo-replay" class="ctrl" aria-label="Rejouer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
-          </div>
-        </div></div>
-        <p class="caption">Démonstration : boutique et conversation fictives.</p>
+        <h2 class="h2">Whazia en vidéo</h2>
+        <div class="player video-player" id="demo">
+          <video src="/whazia-video.mp4" poster="/whazia-video-poster.jpg" controls playsinline preload="metadata" aria-label="Vidéo de présentation de Whazia"></video>
+        </div>
       </div>
     </section>
 
@@ -470,6 +430,5 @@
   <footer class="foot" id="app-foot" hidden><a href="/privacy">Politique de confidentialité</a></footer>
   <script src="/app.js"></script>
   <script src="/julie.js"></script>
-  <script src="/demo.js"></script>
 </body>
 </html>
