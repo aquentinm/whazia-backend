@@ -125,7 +125,7 @@ describe('agent IA', () => {
       expect(system).toContain('sur WhatsApp');
       expect(system).toContain('https://whazia.example/#compte');
       expect(system).not.toContain('Robe wax');
-      expect(reqs[1].system[1].text).toBe("C'est ta réponse n° 2.");
+      expect(reqs[1].system[2].text).toBe("C'est ta réponse n° 2.");
       expect(reqs[0].tools[0].name).toBe('escalate_to_human');
       const { rows } = await db.query('SELECT count(*)::int AS n FROM usage_events');
       expect(rows[0].n).toBe(0);
@@ -298,5 +298,58 @@ describe('unitaires', () => {
       { role: 'user', content: 'a\nb' },
       { role: 'assistant', content: '[Conseiller] c' },
     ]);
+  });
+});
+
+describe('médias WhatsApp', () => {
+  const config = require('../src/config');
+  afterEach(() => { config.TRANSCRIPTION_API_KEY = undefined; });
+
+  test('image : téléchargée et jointe à Claude avec sa légende', async () => {
+    const reqs = fakeClaude(textReply('Belle robe ! Elle est à 25 000 CDF.'));
+    await processWebhook(inboundPayload({ message: { type: 'image', image: { id: 'media.img1', mime_type: 'image/jpeg', caption: 'Vous avez ça ?' } } }));
+    expect(reqs).toHaveLength(1);
+    const content = reqs[0].messages.at(-1).content;
+    expect(content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from('bytes-media.img1').toString('base64') } });
+    expect(content[1]).toEqual({ type: 'text', text: '[image] Vous avez ça ?' });
+    expect(reqs[0].system.map((b) => b.text).join('\n')).toContain('Médias WhatsApp');
+    const getMedia = meta.calls.find((c) => c.url.endsWith('/media.img1'));
+    expect(getMedia).toBeTruthy();
+    expect(meta.sent().at(-1).body.text.body).toBe('Belle robe ! Elle est à 25 000 CDF.');
+  });
+
+  test('image non téléchargeable : texte « image non jointe »', async () => {
+    const spy = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation(async (url, opts) => (String(url).includes('/media-file/') ? new Response('x', { status: 404 }) : spy(url, opts)));
+    const reqs = fakeClaude(textReply('Je ne vois pas la photo, pouvez-vous décrire ?'));
+    await processWebhook(inboundPayload({ message: { type: 'image', image: { id: 'media.img2', mime_type: 'image/jpeg' } } }));
+    expect(reqs[0].messages.at(-1).content).toBe('[image non jointe]');
+  });
+
+  test('vocal transcrit quand la clé est configurée', async () => {
+    config.TRANSCRIPTION_API_KEY = 'gsk_test';
+    const reqs = fakeClaude(textReply('Oui, la taille M est disponible.'));
+    await processWebhook(inboundPayload({ message: { type: 'audio', audio: { id: 'media.audio1', mime_type: 'audio/ogg; codecs=opus', voice: true } } }));
+    expect(reqs[0].messages.at(-1).content).toBe('[vocal] Bonjour, je veux la robe wax en taille M');
+    const call = meta.calls.find((c) => c.url.includes('/audio/transcriptions'));
+    expect(call.method).toBe('POST');
+    const [conv] = await conversations();
+    const msgs = (await request(app).get(`/api/v1/conversations/${conv.id}`).set(merchant.auth)).body;
+    expect(JSON.stringify(msgs)).toContain('[vocal] Bonjour, je veux la robe wax en taille M');
+  });
+
+  test('vocal sans clé de transcription : Claude sait qu\'il ne peut pas l\'écouter', async () => {
+    const reqs = fakeClaude(textReply("Je ne peux pas écouter les vocaux, pouvez-vous écrire votre demande ?"));
+    await processWebhook(inboundPayload({ message: { type: 'audio', audio: { id: 'media.audio2', mime_type: 'audio/ogg' } } }));
+    expect(reqs[0].messages.at(-1).content).toBe('[message vocal non transcrit]');
+    expect(meta.calls.some((c) => c.url.includes('/audio/transcriptions'))).toBe(false);
+  });
+
+  test('vidéo et document : décrits en texte, réponse de l\'agent', async () => {
+    const reqs = fakeClaude(textReply('Je ne peux pas ouvrir les vidéos.'), textReply('Je ne peux pas ouvrir les documents.'));
+    await processWebhook(inboundPayload({ message: { type: 'video', video: { id: 'media.v', mime_type: 'video/mp4' } } }));
+    await processWebhook(inboundPayload({ message: { type: 'document', document: { id: 'media.d', filename: 'facture.pdf' } } }));
+    expect(reqs[0].messages.at(-1).content).toBe('[vidéo]');
+    expect(reqs[1].messages.at(-1).content).toContain('[document « facture.pdf »]');
   });
 });

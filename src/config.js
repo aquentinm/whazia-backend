@@ -45,6 +45,14 @@ const schema = z.object({
   // virgules : phone_number_id Meta ou numéro affiché (ex. 242050621003). Pas de quota d'abonnement.
   SALES_WHATSAPP_NUMBERS: z.string().optional(),
 
+  // Transcription des messages vocaux WhatsApp (API compatible OpenAI /audio/transcriptions).
+  // Par défaut Groq, Whisper large v3 turbo. Sans clé, l'agent demande poliment d'écrire.
+  TRANSCRIPTION_API_KEY: pastedToken,
+  TRANSCRIPTION_URL: z.string().default('https://api.groq.com/openai/v1/audio/transcriptions'),
+  TRANSCRIPTION_MODEL: z.string().default('whisper-large-v3-turbo'),
+  // Code langue ISO (ex. fr) pour forcer la langue ; vide = détection automatique.
+  TRANSCRIPTION_LANGUAGE: z.string().optional(),
+
   META_APP_ID: metaId,
   META_APP_SECRET: z.string().min(1),
   // Bouton « Connecter WhatsApp » (Embedded Signup) : ID de la configuration

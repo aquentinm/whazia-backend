@@ -8,6 +8,7 @@ const agentService = require('./agent');
 const billing = require('./billing');
 const salesAssistant = require('./sales-assistant');
 const alerts = require('./alerts');
+const transcription = require('./transcription');
 
 // Sérialise le traitement par conversation (évite deux réponses IA simultanées
 // quand un client envoie plusieurs messages d'affilée). Mono-instance : à
@@ -100,6 +101,41 @@ async function escalate({ conversation, number, reason, text }) {
   }
 }
 
+// Photos envoyées par le client : les plus récentes sont téléchargées et jointes au
+// message (bloc image pour Claude). Les autres, ou en cas d'échec, restent en texte.
+const MAX_IMAGES = 3;
+const IMAGE_MAX_BYTES = 3.75 * 1024 * 1024; // 5 Mo une fois encodé en base64 (limite Claude)
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+async function attachImages(history, number) {
+  const images = history.filter((m) => m.sender === 'customer' && m.type === 'image' && m.media_id).slice(-MAX_IMAGES);
+  await Promise.all(images.map(async (m) => {
+    try {
+      const { buffer, mime } = await whatsapp.downloadMedia({ mediaId: m.media_id, token: number.token, maxBytes: IMAGE_MAX_BYTES });
+      const type = IMAGE_TYPES.includes(mime) ? mime : IMAGE_TYPES.includes(m.media_mime) ? m.media_mime : null;
+      if (type) m.image = { media_type: type, data: buffer.toString('base64') };
+    } catch (err) {
+      logger.warn({ err: err.message, mediaId: m.media_id }, 'image WhatsApp non téléchargée');
+    }
+  }));
+  for (const m of history) {
+    if (m.sender === 'customer' && m.type === 'image' && !m.image) m.body = m.body.replace(/^\[image\]/, '[image non jointe]');
+  }
+}
+
+// Message vocal : transcription (Groq Whisper) ; sans clé ou en cas d'échec, l'agent
+// demande poliment au client d'écrire.
+async function transcribeVoice(msg, number) {
+  if (!transcription.enabled() || !msg.audio?.id) return '[message vocal non transcrit]';
+  try {
+    const media = await whatsapp.downloadMedia({ mediaId: msg.audio.id, token: number.token, maxBytes: 16 * 1024 * 1024 });
+    const text = await transcription.transcribe({ buffer: media.buffer, mime: media.mime || msg.audio.mime_type });
+    return text ? `[vocal] ${text}` : '[message vocal non transcrit]';
+  } catch (err) {
+    logger.warn({ err: err.message, msgId: msg.id }, 'vocal non transcrit');
+    return '[message vocal non transcrit]';
+  }
+}
+
 // Lance l'agent sur une conversation (après réception d'un message client).
 async function runAgent(conversation, number, incomingWaMessageId) {
   const merchantId = conversation.merchant_id;
@@ -124,11 +160,12 @@ async function runAgent(conversation, number, incomingWaMessageId) {
   }
 
   const { rows: history } = await db.query(
-    `SELECT sender, body FROM (
-       SELECT sender, body, created_at FROM messages WHERE conversation_id = $1
+    `SELECT sender, type, body, media_id, media_mime FROM (
+       SELECT sender, type, body, media_id, media_mime, created_at FROM messages WHERE conversation_id = $1
        ORDER BY created_at DESC LIMIT $2) h ORDER BY created_at ASC`,
     [conversation.id, config.AGENT_HISTORY_LIMIT],
   );
+  await attachImages(history, number);
 
   const lastCustomer = [...history].reverse().find((m) => m.sender === 'customer');
   const keyword = lastCustomer && matchKeyword(lastCustomer.body, agent.escalation_keywords);
@@ -190,13 +227,20 @@ async function handleIncomingMessage({ phoneNumberId, contact, msg }) {
       [number.merchant_id, number.id, customerWaId, customerName],
     );
 
-    const { rowCount } = await db.query(
-      `INSERT INTO messages (conversation_id, merchant_id, sender, type, body, wa_message_id)
-       VALUES ($1,$2,'customer',$3,$4,$5)
-       ON CONFLICT (wa_message_id) DO NOTHING`,
-      [conversation.id, conversation.merchant_id, msg.type, whatsapp.messageToText(msg), msg.id],
+    const media = ['image', 'audio', 'video', 'document', 'sticker'].includes(msg.type) ? msg[msg.type] : null;
+    const { rows: [stored] } = await db.query(
+      `INSERT INTO messages (conversation_id, merchant_id, sender, type, body, wa_message_id, media_id, media_mime)
+       VALUES ($1,$2,'customer',$3,$4,$5,$6,$7)
+       ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
+      [conversation.id, conversation.merchant_id, msg.type, whatsapp.messageToText(msg), msg.id, media?.id ?? null, media?.mime_type ?? null],
     );
-    if (rowCount === 0) return; // renvoi d'un webhook déjà traité
+    if (!stored) return; // renvoi d'un webhook déjà traité
+
+    // Vocal : transcrit une seule fois, visible aussi dans le tableau de bord.
+    if (msg.type === 'audio') {
+      const body = await transcribeVoice(msg, number);
+      await db.query('UPDATE messages SET body = $2 WHERE id = $1', [stored.id, body]);
+    }
 
     if (conversation.status === 'ai') await runAgent(conversation, number, msg.id);
   });

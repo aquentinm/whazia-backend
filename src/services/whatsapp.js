@@ -236,6 +236,7 @@ async function findWabaId({ phoneNumberId, token, hint, businessId }) {
 
 // Convertit un message entrant en texte lisible par l'agent.
 function messageToText(msg) {
+  const caption = msg[msg.type]?.caption;
   switch (msg.type) {
     case 'text':
       return msg.text?.body ?? '';
@@ -246,11 +247,15 @@ function messageToText(msg) {
         ?? msg.interactive?.list_reply?.title
         ?? '[réponse interactive]';
     case 'image':
+      return `[image]${caption ? ` ${caption}` : ''}`;
     case 'video':
+      return `[vidéo]${caption ? ` ${caption}` : ''}`;
     case 'document':
-      return `[${msg.type} envoyé${msg[msg.type]?.caption ? ` : ${msg[msg.type].caption}` : ''}]`;
+      return `[document${msg.document?.filename ? ` « ${msg.document.filename} »` : ''}]${caption ? ` ${caption}` : ''}`;
     case 'audio':
-      return '[message vocal envoyé]';
+      return '[message vocal]';
+    case 'sticker':
+      return '[autocollant]';
     case 'location':
       return `[localisation : ${msg.location?.latitude}, ${msg.location?.longitude}${msg.location?.address ? ` — ${msg.location.address}` : ''}]`;
     default:
@@ -258,7 +263,20 @@ function messageToText(msg) {
   }
 }
 
+// Télécharge un média reçu (image, vocal…) : l'API Graph donne une URL temporaire
+// (5 min) qui exige elle aussi le token. maxBytes : refus au-delà (taille annoncée).
+async function downloadMedia({ mediaId, token, maxBytes = 16 * 1024 * 1024 }) {
+  const info = await graph('GET', mediaId, token);
+  if (!info?.url) throw new Error('média introuvable');
+  if (info.file_size && Number(info.file_size) > maxBytes) throw new Error('média trop volumineux');
+  const res = await fetch(info.url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`téléchargement du média : ${res.status}`);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > maxBytes) throw new Error('média trop volumineux');
+  return { buffer, mime: (info.mime_type || res.headers.get('content-type') || '').split(';')[0].trim() };
+}
+
 module.exports = {
-  verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
+  verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText, downloadMedia,
   exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber, addPhoneNumber, requestCode, verifyCode,
 };
