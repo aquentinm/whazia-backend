@@ -352,6 +352,9 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 .wa-choice button { flex: 1 1 220px; background: #fff; color: inherit; border: 2px solid #d5dbe0; border-radius: 10px; padding: 12px; font-weight: 600; }
 .wa-choice button[aria-selected="true"] { border-color: #128c4a; background: #eaf7ef; color: #0b3d22; }
 .coex-notes { padding-left: 18px; }
+.coex-soon { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.coex-soon p { margin: 0 0 8px; }
+.badge-soon { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #f0d58a; color: #5a4300; font-size: 12px; vertical-align: middle; }
 .coex-notes li { margin-bottom: 4px; }
 .phone-row { display: flex; gap: 8px; margin-top: 6px; }
 .phone-row select { flex: 0 0 auto; max-width: 48%; }

@@ -164,7 +164,9 @@
     $('#coex-connect').hidden = !on;
     $('#coex-steps').hidden = !on;
     $('#coex-soon').hidden = on;
+    $('#coex-badge').hidden = on;
   }
+  $('#coex-use-new').addEventListener('click', () => { waMode = 'new'; applyWaMode(); $('#wa-form').number.focus(); });
 
   for (const b of document.querySelectorAll('#wa-choice button')) {
     b.addEventListener('click', () => { waMode = b.dataset.mode; applyWaMode(); });
