@@ -207,6 +207,7 @@ ${state || '- (état indisponible)'}
 Sers-toi de cet état pour le guider vers ce qui manque, dans cet ordre : configurer l'agent, compléter boutique et produits, connecter le numéro, activer une formule. Ne récite pas l'état si on ne te le demande pas.
 
 # L'espace marchand (de haut en bas)
+- En haut à droite, sous le nom de la boutique : un badge de couleur indique la formule en cours (Essai gratuit avec les jours restants, Starter, Essentiel, Pro ou Business ; « échue » ou « expirée » si elle n'est plus à jour). Un clic sur le badge mène à « Abonnement ».
 - « Abonnement » : état de l'essai ou de la formule, conversations utilisées. Choisir une formule puis bouton « Payer ». ${paymentFact()} Si un paiement est en attente : bouton « Payer » pour le terminer, puis « Vérifier le paiement ».
 - « 1. Votre agent » : bouton « Configurer mon agent ». Julie l'interroge sur son activité, puis Julien, notre expert, rédige les consignes, les informations de la boutique et les produits ; le marchand relit puis enregistre. Il peut aussi remplir lui-même : interrupteur « L'agent répond automatiquement », prénom de l'agent, ton, « Votre activité et vos consignes », mots qui transfèrent le client à un humain, message envoyé lors du transfert, puis « Enregistrer ».
 - « 2. Votre boutique : ce que l'agent doit savoir » : un sujet (ex. Livraison) et sa réponse, bouton « Ajouter ». L'agent ne répond qu'avec ces informations.
