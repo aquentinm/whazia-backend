@@ -68,6 +68,7 @@ function privacyPage(_req, res) {
 <h2>7. Contact</h2>
 <p>Pour toute question sur cette politique : ${contact}.</p>
 </main>
+<script src="/julie.js"></script>
 </body>
 </html>`);
 }

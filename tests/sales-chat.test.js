@@ -1,5 +1,5 @@
 const request = require('supertest');
-const { app, db } = require('./helpers');
+const { app, db, resetDb } = require('./helpers');
 const sales = require('../src/services/sales-assistant');
 const { resetDailyBudget } = require('../src/routes/sales-chat');
 const config = require('../src/config');
@@ -20,6 +20,7 @@ function fakeClient(reply) {
   return requests;
 }
 
+beforeAll(() => resetDb());
 beforeEach(() => resetDailyBudget());
 
 test('la bulle garde son appel à l\'action (bouton de la page)', () => {
@@ -105,4 +106,38 @@ test("Julie WhatsApp connaît l'adresse e-mail de contact", () => {
   } finally {
     config.CONTACT_EMAIL = before;
   }
+});
+
+describe('Julie dans l\'espace marchand', () => {
+  const { registerMerchant } = require('./helpers');
+
+  test('un marchand connecté reçoit l\'aide avec l\'état de son compte', async () => {
+    const { auth } = await registerMerchant('Boutique Awa');
+    const requests = fakeClient('Allez dans « 4. Connectez votre numéro WhatsApp ».');
+    const res = await request(app).post('/api/v1/sales-chat').set(auth)
+      .send({ messages: [{ role: 'user', content: 'Que me reste-t-il à faire ?' }] });
+    expect(res.status).toBe(200);
+    const system = requests[0].system[0].text;
+    expect(system).toContain('marchand connecté');
+    expect(system).toContain('Boutique : Boutique Awa');
+    expect(system).toContain('essai gratuit jusqu');
+    expect(system).toContain('Numéro WhatsApp (section 4) : pas encore connecté');
+    expect(system).toContain('Rendre la main à l\'agent');
+    expect(system).not.toContain('visiteurs de la page d\'accueil');
+    expect(requests[0].messages.at(-1)).toEqual({ role: 'system', content: 'C\'est ta réponse n° 1.' });
+  });
+
+  test('un jeton invalide garde Julie en mode vendeuse', async () => {
+    const requests = fakeClient('Bonjour !');
+    await request(app).post('/api/v1/sales-chat').set({ Authorization: 'Bearer faux' })
+      .send({ messages: [{ role: 'user', content: 'Bonjour' }] }).expect(200);
+    expect(requests[0].system[0].text).toContain('visiteurs de la page d\'accueil');
+  });
+});
+
+test('la bulle est chargée sur l\'accueil et la politique de confidentialité', async () => {
+  const home = await request(app).get('/');
+  expect(home.text).toContain('/julie.js');
+  const privacy = await request(app).get('/privacy');
+  expect(privacy.text).toContain('/julie.js');
 });

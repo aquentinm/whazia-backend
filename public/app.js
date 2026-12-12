@@ -79,10 +79,10 @@
   // Page publique (présentation + connexion) ou espace marchand.
   function setView(signedInView) {
     $('#landing').hidden = signedInView; $('#nav').hidden = signedInView;
-    $('#julie').hidden = signedInView;
     $('#app').hidden = !signedInView; $('#app-foot').hidden = !signedInView;
     $('#dash').hidden = !signedInView; $('#logout').hidden = !signedInView;
     if (!signedInView) $('#who').textContent = '';
+    window.dispatchEvent(new Event('whazia:auth'));
   }
 
   function showAuth() { setView(false); }
@@ -91,6 +91,7 @@
     token = null;
     localStorage.removeItem('whazia_token');
     sessionStorage.removeItem('whazia_setup');
+    sessionStorage.removeItem('whazia_julie_support');
     showAuth();
   }
 
