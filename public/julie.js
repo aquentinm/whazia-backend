@@ -24,7 +24,7 @@
   root.innerHTML = `
     <section id="julie-panel" class="julie-panel" role="dialog" aria-label="Discussion avec Julie" hidden>
       <header class="julie-head">
-        <span class="julie-avatar" aria-hidden="true">J</span>
+        <span class="julie-avatar" aria-hidden="true"></span>
         <div><strong>Julie</strong><small>Conseillère clientèle Whazia</small></div>
         <button type="button" id="julie-close" class="julie-x" aria-label="Fermer la discussion">×</button>
       </header>
