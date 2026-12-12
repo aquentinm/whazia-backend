@@ -35,8 +35,11 @@ function matchKeyword(text, keywords) {
 async function getNumberWithToken(numberId) {
   const { rows } = await db.query('SELECT * FROM whatsapp_numbers WHERE id = $1', [numberId]);
   if (!rows[0]) return null;
-  // Numéro hébergé sur le WABA de Whazia : toujours le token actuel de Whazia.
-  const host = rows[0].connected_via === 'hosted' ? await hostAccount().catch(() => null) : null;
+  // Numéro hébergé sur le WABA de Whazia, ou numéro de Whazia lui-même (même WABA) :
+  // toujours le token actuel de Whazia (HOST_ACCESS_TOKEN, permanent).
+  const onHostWaba = config.HOST_ACCESS_TOKEN
+    && (rows[0].waba_id === config.HOST_WABA_ID || salesAssistant.isSalesNumber(rows[0]));
+  const host = rows[0].connected_via === 'hosted' || onHostWaba ? await hostAccount().catch(() => null) : null;
   return { ...rows[0], token: host?.token ?? decrypt(rows[0].access_token_encrypted) };
 }
 
@@ -241,5 +244,5 @@ async function sendHumanMessage({ merchantId, conversationId, text }) {
 }
 
 module.exports = {
-  processWebhook, handleIncomingMessage, sendHumanMessage, setStatus, matchKeyword, withConversationLock,
+  processWebhook, handleIncomingMessage, sendHumanMessage, setStatus, matchKeyword, withConversationLock, getNumberWithToken,
 };
