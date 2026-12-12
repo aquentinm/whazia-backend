@@ -37,6 +37,8 @@ const schema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
   AGENT_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('low'),
   AGENT_HISTORY_LIMIT: z.coerce.number().default(30),
+  // Réponses maximum de l'agent à un même client sur 24 h (0 = sans plafond).
+  DAILY_REPLY_CAP: z.coerce.number().int().min(0).default(30),
   // Julie, assistante commerciale de la page d'accueil (route publique).
   SALES_CHAT_MODEL: z.string().default('claude-haiku-5-5'),
   SALES_CHAT_PER_IP_HOUR: z.coerce.number().int().min(1).default(30),
