@@ -65,8 +65,7 @@
             if (!window.confirm(`Activer ${plan.value} pour ${months.value} mois chez ${m.name} ?`)) return;
             await api('POST', `/merchants/${m.id}/activate`, { plan: plan.value, months: Number(months.value) });
             toast('Abonnement activé.'); await load();
-          }),
-          m.paid_until ? '' : btn('+7 j d\'essai', async () => { await api('POST', `/merchants/${m.id}/trial`, { days: 7 }); await load(); }, 'link')),
+          })),
       );
     }));
   }

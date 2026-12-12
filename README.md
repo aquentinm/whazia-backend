@@ -28,7 +28,7 @@ Client WhatsApp ──► Meta Cloud API ──► POST /api/v1/webhook/whatsapp
 ## Pages web
 
 - `/` : espace marchand (inscription, connexion du numéro WhatsApp, consignes de l'agent, FAQ, catalogue).
-- `/admin` : administration (paiements en attente, activation manuelle, prolongation d'essai). Protégée par `ADMIN_TOKEN`.
+- `/admin` : administration (paiements en attente, activation manuelle). Protégée par `ADMIN_TOKEN`.
 - `/privacy` : politique de confidentialité publique, à donner à Meta (URL de confidentialité, et `/privacy#suppression` pour la suppression des données). Renseigner `CONTACT_EMAIL`.
 
 ## Stack
@@ -77,7 +77,7 @@ Toutes les routes sauf `auth` et `webhook` exigent `Authorization: Bearer <jwt>`
 | GET / POST | `/api/v1/webhook/whatsapp` | Webhook Meta |
 | POST | `/api/v1/payments/callback/chariow` | Pulse Chariow (signature vérifiée, vente relue auprès de l'API) |
 | POST | `/api/v1/payments/callback/pawapay` | Callback pawaPay (statut relu auprès de l'API) |
-| GET / POST | `/api/v1/admin/...` | Admin (`Authorization: Bearer ADMIN_TOKEN`) : `merchants`, `payments`, `payments/:id/confirm`, `payments/:id/reject`, `merchants/:id/activate`, `merchants/:id/trial` |
+| GET / POST | `/api/v1/admin/...` | Admin (`Authorization: Bearer ADMIN_TOKEN`) : `merchants`, `payments`, `payments/:id/confirm`, `payments/:id/reject`, `merchants/:id/activate` |
 
 ## Abonnements
 

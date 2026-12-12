@@ -94,14 +94,4 @@ router.post('/merchants/:id/activate', validate(activateSchema), async (req, res
   res.status(201).json({ payment: done, subscription: billing.publicState(await billing.getState(m.id)) });
 });
 
-router.post('/merchants/:id/trial', validate(z.object({ days: z.coerce.number().int().min(1).max(90) }).strict()), async (req, res) => {
-  await billing.ensureSubscription(req.params.id).catch(() => { throw new HttpError(404, 'Marchand introuvable'); });
-  const { rowCount } = await db.query(
-    `UPDATE subscriptions SET trial_ends_at = now() + make_interval(days => $2), updated_at = now()
-     WHERE merchant_id = $1 AND paid_until IS NULL`, [req.params.id, req.body.days],
-  );
-  if (!rowCount) throw new HttpError(409, 'Ce marchand a déjà un abonnement payant');
-  res.json(billing.publicState(await billing.getState(req.params.id)));
-});
-
 module.exports = router;
