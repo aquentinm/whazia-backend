@@ -408,13 +408,6 @@
         <h2>4. Connectez votre numéro WhatsApp</h2>
         <p class="hint">Dernière étape, quand votre agent est prêt. Utilisez un <strong>numéro dédié</strong> à l'agent : un numéro qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient). Il doit pouvoir recevoir un SMS ou un appel pour le code de validation.</p>
         <ul id="numbers" class="list"></ul>
-        <div id="fix-box" class="fix" hidden>
-          <p class="hint">La connexion n'est pas terminée. Cliquez sur « Réessayer ». Si vous avez saisi vos identifiants à la main, indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
-          <label>ID du portefeuille business (facultatif) <input id="fix-business" inputmode="numeric"></label>
-          <button type="button" id="fix-retry">Réessayer</button>
-          <button type="button" id="fix-diag" class="link">Diagnostic</button>
-          <pre id="diag" class="diag" hidden></pre>
-        </div>
         <form id="wa-form" class="wa-form">
           <label>Numéro WhatsApp de l'agent
             <span class="phone-row">
@@ -466,17 +459,6 @@
             <button type="button" class="link" id="code-change">Changer de numéro</button>
           </p>
         </form>
-        <details id="number-box">
-          <summary>Option avancée : saisie manuelle (développeurs)</summary>
-          <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
-          <form id="number-form">
-            <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
-            <label>Identifiant du compte WhatsApp Business (WABA ID) — facultatif, retrouvé automatiquement <input name="waba_id" inputmode="numeric"></label>
-            <label>ID du portefeuille business — facultatif <input name="business_id" inputmode="numeric"></label>
-            <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
-            <button type="submit">Connecter</button>
-          </form>
-        </details>
       </section>
 
       <section class="card">
