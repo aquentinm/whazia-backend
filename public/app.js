@@ -81,9 +81,8 @@
     $('#landing').hidden = signedInView; $('#nav').hidden = signedInView;
     $('#app').hidden = !signedInView; $('#app-foot').hidden = !signedInView;
     $('#dash').hidden = !signedInView; $('#logout').hidden = !signedInView;
-    $('#app-tag').hidden = !signedInView;
     document.body.classList.toggle('signed-in', signedInView);
-    if (!signedInView) { $('#who').textContent = ''; $('#who-avatar').textContent = ''; $('#plan-badge').hidden = true; }
+    if (!signedInView) { $('#who').textContent = ''; $('#plan-badge').hidden = true; }
     window.dispatchEvent(new Event('whazia:auth'));
   }
 
@@ -553,9 +552,6 @@
   async function loadDashboard() {
     const me = await api('GET', '/auth/me');
     $('#who').textContent = me.name;
-    // Initiales de la boutique (2 lettres max) pour la pastille de l'en-tête.
-    const words = String(me.name || '').trim().split(/\s+/).filter(Boolean);
-    $('#who-avatar').textContent = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
     setView(true);
     window.scrollTo(0, 0);
     loadSignupConfig();
