@@ -138,7 +138,7 @@ test('envois automatiques et listes de diffusion : pas de réponse', async () =>
 test("balise [HUMAIN] : réponse d'attente, fil étoilé, alerte à l'équipe, Julie se retire du fil", async () => {
   await connect();
   const config = require('../src/config');
-  config.ALERT_EMAIL = 'equipe@whazia.test';
+  config.CONTACT_EMAIL = OWN; // alerte envoyée à la boîte elle-même
   fakeJulie('[HUMAIN] Bonjour, un membre de l\'équipe vous répond très vite.\n\nJulie');
   const calls = mockGoogle({ inbox: [msg('h1', { threadId: 'th', text: 'Mon paiement a été débité deux fois !' })] });
   expect(await gmail.pollInbox()).toMatchObject({ human: 1 });
@@ -149,9 +149,15 @@ test("balise [HUMAIN] : réponse d'attente, fil étoilé, alerte à l'équipe, J
   const sends = calls.filter((c) => c.url.endsWith('/messages/send'));
   expect(sends).toHaveLength(2);
   const alert = Buffer.from(JSON.parse(sends[1].body).raw, 'base64url').toString();
-  expect(alert).toContain('To: equipe@whazia.test');
+  expect(alert).toContain(`To: ${OWN}`);
   expect(Buffer.from(alert.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString()).toContain('débité deux fois');
-  config.ALERT_EMAIL = undefined;
+  config.CONTACT_EMAIL = undefined;
+
+  // L'alerte reçue dans la boîte n'est pas traitée par Julie (pas de boucle).
+  const loop = fakeJulie('ne doit pas partir');
+  mockGoogle({ inbox: [msg('al1', { threadId: 'tal', from: `Julie - Whazia <${OWN}>`, subject: 'Julie vous transfère un e-mail' })] });
+  expect(await gmail.pollInbox()).toMatchObject({ skipped: 1, replied: 0 });
+  expect(loop).toHaveLength(0);
 
   const requests = fakeJulie('ne doit pas partir');
   mockGoogle({ inbox: [msg('h2', { threadId: 'th', text: 'Alors ?' })] });

@@ -2,19 +2,21 @@ const config = require('../config');
 const logger = require('../logger');
 const mailer = require('./mailer');
 
-// Alerte par e-mail à ALERT_EMAIL quand Julie confie une conversation à l'équipe.
+// Alerte par e-mail à ALERT_EMAIL (à défaut CONTACT_EMAIL) quand Julie confie une conversation à l'équipe.
+// Une alerte envoyée par la boîte connectée à elle-même n'est jamais traitée par Julie (expéditeur = la boîte).
 // Envoi par la boîte Gmail connectée (depuis /admin), sinon par Resend.
 const site = () => (config.APP_URL ? config.APP_URL.replace(/\/+$/, '') : null);
 
 async function sendAlert({ subject, text }) {
-  if (!config.ALERT_EMAIL) return { sent: false };
+  const to = config.ALERT_EMAIL || config.CONTACT_EMAIL;
+  if (!to) return { sent: false };
   const gmail = require('./gmail'); // chargé ici : gmail.js utilise aussi ce module
   try {
     if (await gmail.canSend()) {
-      await gmail.sendPlain({ to: config.ALERT_EMAIL, subject, text });
+      await gmail.sendPlain({ to, subject, text });
       return { sent: true, via: 'gmail' };
     }
-    const r = await mailer.sendEmail({ to: config.ALERT_EMAIL, subject, text });
+    const r = await mailer.sendEmail({ to, subject, text });
     return { ...r, via: 'resend' };
   } catch (err) {
     logger.error({ err: err.message }, 'alerte e-mail non envoyée');
