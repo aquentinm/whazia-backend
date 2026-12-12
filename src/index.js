@@ -14,6 +14,13 @@ async function main() {
   const tick = () => runReminders().catch((err) => logger.error({ err }, 'rappels non envoyés'));
   setTimeout(tick, 10000).unref();
   setInterval(tick, config.REMINDER_INTERVAL_MINUTES * 60 * 1000).unref();
+  // Julie répond aux e-mails de l'adresse de contact (si Gmail est configuré).
+  const gmail = require('./services/gmail');
+  if (gmail.configured()) {
+    const poll = () => gmail.pollInbox().catch((err) => logger.error({ err }, 'boîte Gmail non relevée'));
+    setTimeout(poll, 15000).unref();
+    setInterval(poll, config.GMAIL_POLL_SECONDS * 1000).unref();
+  }
   const shutdown = () => {
     logger.info('arrêt en cours');
     server.close(() => pool.end().finally(() => process.exit(0)));

@@ -71,6 +71,37 @@
     }));
   }
 
+  const STATE = { replied: 'répondu', human: "confié à l'équipe", skipped: 'ignoré', error: 'erreur' };
+  async function loadGmail() {
+    const g = await api('GET', '/gmail');
+    const box = $('#gmail');
+    if (!g.configured) {
+      box.replaceChildren(el('p', { className: 'sub', textContent: 'Non configuré : ajoutez GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET et APP_URL sur Railway.' }));
+      return;
+    }
+    if (!g.connected) {
+      box.replaceChildren(
+        el('p', { textContent: 'Aucune boîte connectée.' }),
+        btn('Connecter la boîte Gmail', async () => { window.location.href = (await api('POST', '/gmail/connect')).url; }),
+      );
+      return;
+    }
+    const stats = Object.entries(g.last_7_days).map(([k, n]) => `${n} ${STATE[k] || k}`).join(' · ') || 'aucun e-mail';
+    box.replaceChildren(
+      el('p', {}, 'Connectée : ', el('strong', { textContent: g.address }), el('div', { className: 'sub', textContent: `7 derniers jours : ${stats}` })),
+      el('table', { className: 'admin' }, el('tbody', {}, ...g.recent.map((r) => el('tr', {},
+        el('td', {}, r.sender || '—', el('div', { className: 'sub', textContent: r.subject || '' })),
+        el('td', {}, STATE[r.status] || r.status, el('div', { className: 'sub', textContent: r.detail || '' })),
+        el('td', { textContent: new Date(r.created_at).toLocaleString('fr-FR') }),
+      )))),
+      btn('Relever maintenant', async () => { const r = await api('POST', '/gmail/poll'); toast(r.skipped || `${r.replied} réponse(s), ${r.human} confiée(s), ${r.skipped} ignoré(s)`); await loadGmail(); }),
+      btn('Déconnecter', async () => {
+        if (!window.confirm('Julie ne répondra plus aux e-mails. Déconnecter ?')) return;
+        await api('POST', '/gmail/disconnect'); await loadGmail();
+      }, 'link'),
+    );
+  }
+
   function logout() {
     token = null; sessionStorage.removeItem('whazia_admin');
     $('#login').hidden = false; $('#panel').hidden = true; $('#logout').hidden = true;
@@ -78,6 +109,7 @@
 
   async function enter() {
     await load();
+    await loadGmail().catch((err) => toast(err.message, true));
     $('#login').hidden = true; $('#panel').hidden = false; $('#logout').hidden = false;
   }
 
@@ -88,5 +120,9 @@
     try { await enter(); } catch (err) { toast(err.message, true); }
   });
   $('#logout').addEventListener('click', logout);
+  const q = new URLSearchParams(window.location.search);
+  if (q.get('gmail') === 'ok') toast(`Boîte ${q.get('address') || ''} connectée : Julie répond aux e-mails.`);
+  if (q.get('gmail') === 'error') toast(`Connexion Gmail échouée : ${q.get('reason') || ''}`, true);
+  if (q.has('gmail')) window.history.replaceState(null, '', '/admin');
   if (token) enter().catch((err) => toast(err.message, true));
 })();

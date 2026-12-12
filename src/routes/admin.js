@@ -7,6 +7,7 @@ const { validate } = require('../middleware/validate');
 const { HttpError } = require('../lib/http-error');
 const billing = require('../services/billing');
 const payments = require('../services/payments');
+const gmail = require('../services/gmail');
 
 const router = express.Router();
 
@@ -21,6 +22,15 @@ function requireAdmin(req, _res, next) {
   next();
 }
 router.use(requireAdmin);
+
+// Julie et la boîte Gmail de l'adresse de contact.
+router.get('/gmail', async (_req, res) => res.json(await gmail.status()));
+router.post('/gmail/connect', (_req, res) => {
+  if (!gmail.configured()) throw new HttpError(409, 'Ajoutez GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET et APP_URL sur Railway.');
+  res.json({ url: gmail.authUrl() });
+});
+router.post('/gmail/disconnect', async (_req, res) => { await gmail.disconnect(); res.json({ ok: true }); });
+router.post('/gmail/poll', async (_req, res) => res.json(await gmail.pollInbox()));
 
 router.get('/merchants', async (_req, res) => {
   const { rows } = await db.query('SELECT id, name, email, created_at FROM merchants ORDER BY created_at DESC LIMIT 500');

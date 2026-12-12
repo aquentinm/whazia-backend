@@ -49,6 +49,13 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
   REMINDER_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(30),
+  // Julie répond aux e-mails de l'adresse de contact (boîte Gmail connectée depuis /admin).
+  // Identifiants OAuth « Application Web » de Google Cloud ; URI de redirection :
+  // APP_URL/api/v1/gmail/callback. Sans eux, la fonction est désactivée.
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  GMAIL_POLL_SECONDS: z.coerce.number().int().min(30).default(120),
+  GMAIL_DAILY_LIMIT: z.coerce.number().int().min(0).default(200),
   // Jeton d'accès à /admin (activation manuelle des abonnements). Absent = admin désactivé.
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
 

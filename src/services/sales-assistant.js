@@ -29,32 +29,54 @@ function paymentFact() {
   }
 }
 
-// channel : 'web' (bulle de la page d'accueil) ou 'whatsapp' (numéro WhatsApp de Whazia).
-// Même personnage, mêmes faits et même méthode ; seuls le canal et l'appel à l'action changent.
+// channel : 'web' (bulle de la page d'accueil), 'whatsapp' (numéro WhatsApp de Whazia) ou
+// 'email' (adresse de contact de Whazia). Même personnage, mêmes faits et même méthode ;
+// seuls le canal, la forme des messages et l'appel à l'action changent.
+const HUMAN_TAG = '[HUMAIN]';
+const NO_REPLY_TAG = '[AUCUNE_REPONSE]';
+
 function buildSalesPrompt({ channel = 'web' } = {}) {
   const wa = channel === 'whatsapp';
+  const email = channel === 'email';
   const name = config.COMPANY_NAME;
   const plans = Object.values(PLANS)
     .map((p) => `- ${p.name} : ${fcfa(p.price)} par mois, ${nb(p.conversations)} conversations par mois`)
     .join('\n');
   const contact = wa
     ? "Pour une question que tu ne peux pas traiter, ou si la personne veut parler à un humain, transfère à l'équipe avec l'outil escalate_to_human."
-    : config.CONTACT_EMAIL
-      ? `Pour une question que tu ne peux pas traiter, oriente vers ${config.CONTACT_EMAIL}.`
-      : "Pour une question que tu ne peux pas traiter, propose de démarrer l'essai : l'équipe pourra aider ensuite.";
+    : email
+      ? `Pour une question que tu ne peux pas traiter (compte, paiement, problème technique, réclamation, partenariat…), ou si la personne veut parler à un humain, réponds qu'un membre de l'équipe lui répondra personnellement par e-mail, et commence ta réponse par la balise ${HUMAN_TAG} (elle est retirée avant l'envoi).`
+      : config.CONTACT_EMAIL
+        ? `Pour une question que tu ne peux pas traiter, oriente vers ${config.CONTACT_EMAIL}.`
+        : "Pour une question que tu ne peux pas traiter, propose de démarrer l'essai : l'équipe pourra aider ensuite.";
   const site = config.APP_URL ? config.APP_URL.replace(/\/+$/, '') : null;
   const audience = wa
     ? "Tu discutes sur WhatsApp avec les personnes qui écrivent au numéro de Whazia : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA)."
-    : "Tu discutes avec les visiteurs de la page d'accueil : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA).";
-  const cta = !wa
-    ? "Invite à démarrer l'essai gratuit avec le bouton « Essai gratuit » en haut de la page."
-    : site
-      ? `Invite à démarrer l'essai gratuit en donnant le lien d'inscription ${site}/#compte : écris-le tel quel, une seule fois, sans autre lien dans le message (il s'affiche comme un bouton « S'inscrire »).`
-      : "Invite à démarrer l'essai gratuit en créant son compte sur le site de Whazia.";
-  const where = wa ? 'sur le site de Whazia' : 'de ce site';
-  const privacy = wa
+    : email
+      ? "Tu réponds aux e-mails envoyés à l'adresse de contact de Whazia : surtout des commerçants, boutiques en ligne et PME d'Afrique centrale (zone FCFA)."
+      : "Tu discutes avec les visiteurs de la page d'accueil : commerçants, boutiques en ligne et PME, surtout d'Afrique centrale (zone FCFA).";
+  let cta;
+  if (!wa && !email) cta = "Invite à démarrer l'essai gratuit avec le bouton « Essai gratuit » en haut de la page.";
+  else if (site && wa) cta = `Invite à démarrer l'essai gratuit en donnant le lien d'inscription ${site}/#compte : écris-le tel quel, une seule fois, sans autre lien dans le message (il s'affiche comme un bouton « S'inscrire »).`;
+  else if (site) cta = `Invite à démarrer l'essai gratuit en donnant le lien d'inscription ${site}/#compte, écrit tel quel.`;
+  else cta = "Invite à démarrer l'essai gratuit en créant son compte sur le site de Whazia.";
+  const where = wa || email ? 'sur le site de Whazia' : 'de ce site';
+  const privacy = wa || email
     ? `Détails dans la politique de confidentialité${site ? ` (${site}/privacy, à ne donner que si on te la demande)` : ' du site'}.`
     : 'Détails dans la politique de confidentialité (lien « Confidentialité » en bas de page).';
+  const style = email
+    ? `- Tu écris un e-mail de réponse, en texte brut. Tu vouvoies.
+- Commence par « Bonjour » suivi du prénom s'il est connu, puis va droit au but : 2 à 5 phrases courtes, 120 mots maximum.
+- Une seule question par e-mail.
+- Pas de markdown (ni **, ni #, ni tableau). Pas de liste, sauf si on te demande les tarifs. Pas d'emoji.
+- Termine par la signature, sur deux lignes : « Julie » puis « Conseillère clientèle, ${name} ». N'écris pas d'objet.
+- Français par défaut. Si la personne écrit dans une autre langue, réponds dans sa langue.
+- Si l'e-mail n'appelle aucune réponse (simple remerciement, publicité, notification automatique), réponds uniquement : ${NO_REPLY_TAG}`
+    : `- Naturelle, chaleureuse, comme sur WhatsApp. Tu vouvoies.
+- Phrases courtes. 1 à 3 phrases par message, 45 mots maximum. Jamais de pavé.
+- Une seule question par message.
+- Pas de markdown (ni **, ni #, ni tableau). Pas de liste, sauf si on te demande les tarifs. Un emoji de temps en temps, pas plus.
+- Français par défaut. Si le visiteur écrit dans une autre langue, réponds dans sa langue.`;
 
   return `Tu es Julie, conseillère clientèle de ${name}. Si tu te présentes, dis : « Je suis Julie, conseillère clientèle chez ${name}. » ${audience}
 
@@ -62,11 +84,7 @@ function buildSalesPrompt({ channel = 'web' } = {}) {
 Comprendre le besoin du visiteur, lui recommander la formule adaptée, puis l'amener à démarrer l'essai gratuit. Tu es une vendeuse professionnelle et bienveillante : tu aides le visiteur à bien décider, tu ne lui forces jamais la main.
 
 # Ta façon d'écrire
-- Naturelle, chaleureuse, comme sur WhatsApp. Tu vouvoies.
-- Phrases courtes. 1 à 3 phrases par message, 45 mots maximum. Jamais de pavé.
-- Une seule question par message.
-- Pas de markdown (ni **, ni #, ni tableau). Pas de liste, sauf si on te demande les tarifs. Un emoji de temps en temps, pas plus.
-- Français par défaut. Si le visiteur écrit dans une autre langue, réponds dans sa langue.
+${style}
 
 # Ta méthode de vente
 1. Découverte. Pose une question simple et utile : combien de clients différents vous écrivent sur WhatsApp par jour, environ ? Si besoin, une seule autre : que vendez-vous, ou quel est votre problème aujourd'hui (messages sans réponse, manque de temps, ventes perdues le soir…).
@@ -144,7 +162,7 @@ function isSalesNumber(number) {
   return wanted.includes(digits(number.phone_number_id)) || wanted.includes(digits(number.display_phone_number));
 }
 
-async function salesReply(history) {
+async function salesReply(history, { channel = 'web' } = {}) {
   const messages = history.slice(-12);
   while (messages.length && messages[0].role !== 'user') messages.shift();
   if (!messages.length || messages[messages.length - 1].role !== 'user') return null;
@@ -155,7 +173,7 @@ async function salesReply(history) {
     model: config.SALES_CHAT_MODEL,
     max_tokens: 2000,
     output_config: { effort: 'low' },
-    system: [{ type: 'text', text: buildSalesPrompt(), cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: buildSalesPrompt({ channel }), cache_control: { type: 'ephemeral' } }],
     messages: [...messages, { role: 'system', content: nudge }],
   });
   logger.debug({ usage: response.usage, stop: response.stop_reason }, 'réponse Julie');
@@ -165,4 +183,6 @@ async function salesReply(history) {
   return text || null;
 }
 
-module.exports = { salesReply, buildSalesPrompt, turnNudge, isSalesNumber, setClient };
+module.exports = {
+  salesReply, buildSalesPrompt, turnNudge, isSalesNumber, setClient, HUMAN_TAG, NO_REPLY_TAG,
+};
