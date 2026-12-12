@@ -21,7 +21,7 @@ async function registerMerchant(name = 'Boutique Test', email = `m${Date.now()}$
 
 // Simule l'API Graph de Meta et enregistre les appels.
 // wabas : WABA accessibles au token -> numéros qu'ils contiennent.
-function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails = false, businesses = {}, registerFails = false, codeFails = false } = {}) {
+function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails = false, businesses = {}, registerFails = false, codeFails = false, addFails = false, verifyFails = false } = {}) {
   const calls = [];
   let n = 0;
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -35,6 +35,13 @@ function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails
     }
     if (u.endsWith('/register')) {
       return registerFails ? json({ error: { message: 'Two step verification PIN mismatch', code: 133005 } }, 400) : json({ success: true });
+    }
+    if (opts.method === 'POST' && /\/\w+\/phone_numbers$/.test(u)) {
+      return addFails ? json({ error: { message: 'Phone number already in use', code: 100 } }, 400) : json({ id: '901' });
+    }
+    if (u.endsWith('/request_code')) return json({ success: true });
+    if (u.endsWith('/verify_code')) {
+      return verifyFails ? json({ error: { message: 'Code invalide', error_user_msg: 'Le code saisi est incorrect.', code: 136025 } }, 400) : json({ success: true });
     }
     if (u.includes('/debug_token')) {
       if (debugFails) return json({ error: { message: '(#100) You must provide an app access token', code: 100 } }, 400);

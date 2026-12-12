@@ -146,3 +146,20 @@ Tant que l'app n'est pas validée (Tech Provider : vérification d'entreprise,
 examen de l'app avec accès avancé à whatsapp_business_management et
 whatsapp_business_messaging), seuls les comptes ayant un rôle sur l'app
 peuvent utiliser le bouton.
+
+
+## CONNEXION PAR CODE SMS (méthode affichée aux marchands)
+
+Section 4 de l'espace marchand : pays + numéro → code SMS → validation. Le numéro est
+ajouté au WABA de Whazia (POST /{WABA}/phone_numbers avec verified_name = nom de la
+boutique), vérifié (request_code / verify_code) puis enregistré (/register, PIN aléatoire
+chiffré). Les messages de ce numéro arrivent sur le webhook de Whazia, déjà abonné.
+
+Compte hôte : variables HOST_WABA_ID et HOST_ACCESS_TOKEN (token d'utilisateur système
+permanent, autorisations whatsapp_business_management et whatsapp_business_messaging).
+Sans elles, Whazia reprend le WABA et le token de son propre numéro (SALES_WHATSAPP_NUMBERS).
+
+Limites Meta : nombre de numéros par portefeuille business (bas tant que l'entreprise
+n'est pas vérifiée), nom affiché validé par Meta pour chaque numéro, facturation Meta
+sur le compte de Whazia. L'Embedded Signup (POST /api/v1/whatsapp-numbers/embedded-signup)
+reste disponible côté API.

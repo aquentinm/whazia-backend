@@ -131,99 +131,70 @@
     const phoneInput = $('#checkout-form').phone;
     const connected = numbers.find((n) => n.display_phone_number);
     if (connected && !phoneInput.value) phoneInput.value = connected.display_phone_number;
-    renderList($('#numbers'), numbers, 'Aucun numéro connecté pour le moment.', (n) => li(
+    renderList($('#numbers'), numbers.filter((n) => n.connected_via !== 'hosted' || n.registered), 'Aucun numéro connecté pour le moment.', (n) => li(
       n.display_phone_number || n.phone_number_id,
-      n.webhook_subscribed
-        ? `Connecté · ID ${n.phone_number_id}`
-        : `Enregistré, abonnement aux messages non confirmé · ID ${n.phone_number_id}`,
+      n.connected_via === 'hosted' ? 'Connecté : votre agent répond sur ce numéro'
+        : n.webhook_subscribed
+          ? `Connecté · ID ${n.phone_number_id}`
+          : `Enregistré, abonnement aux messages non confirmé · ID ${n.phone_number_id}`,
       async () => { await api('DELETE', `/whatsapp-numbers/${n.id}`); await loadNumbers(); },
     ));
-    // Avec le bouton « Connecter WhatsApp », la saisie manuelle reste repliée.
-    $('#number-box').open = numbers.length === 0 && !esConfig?.enabled;
-    $('#es-box').hidden = !esConfig?.enabled || numbers.length > 0;
-    const pending = numbers.find((n) => !n.webhook_subscribed || n.registered === false);
+    // La saisie manuelle (développeurs) reste repliée.
+    $('#number-box').open = false;
+    const waiting = numbers.find((n) => n.connected_via === 'hosted' && !n.registered);
+    const active = numbers.some((n) => n.registered && n.webhook_subscribed);
+    showCodeStep(waiting || null);
+    if (active) { $('#wa-form').hidden = true; $('#code-form').hidden = true; }
+    const pending = numbers.find((n) => n.connected_via !== 'hosted' && (!n.webhook_subscribed || n.registered === false));
     $('#fix-box').hidden = !pending;
     $('#fix-box').dataset.id = pending ? pending.id : '';
   }
 
-  // ---------- connexion WhatsApp en un clic (Embedded Signup de Meta) ----------
-  let esConfig = null;
-  let esSession = null;
-  let sdkReady = null;
+  // ---------- section 4 : numéro + code SMS ----------
+  let pendingHosted = null;
 
-  function loadFacebookSdk() {
-    if (sdkReady) return sdkReady;
-    sdkReady = new Promise((resolve, reject) => {
-      window.fbAsyncInit = () => {
-        window.FB.init({ appId: esConfig.app_id, autoLogAppEvents: true, xfbml: false, version: esConfig.api_version });
-        resolve();
-      };
-      const s = document.createElement('script');
-      s.src = 'https://connect.facebook.net/fr_FR/sdk.js';
-      s.async = true;
-      s.defer = true;
-      s.crossOrigin = 'anonymous';
-      s.onerror = () => { sdkReady = null; reject(new Error('Impossible de charger Facebook. Vérifiez votre connexion et réessayez.')); };
-      document.head.appendChild(s);
-    });
-    return sdkReady;
+  function showCodeStep(n) {
+    pendingHosted = n;
+    $('#wa-form').hidden = Boolean(n);
+    $('#code-form').hidden = !n;
+    if (n) $('#code-number').textContent = n.display_phone_number;
   }
 
-  // La fenêtre Meta envoie le WABA et le numéro choisis par message.
-  window.addEventListener('message', (e) => {
-    let host;
-    try { host = new URL(e.origin).hostname; } catch { return; }
-    if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;
-    let data;
-    try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
-    if (data?.type !== 'WA_EMBEDDED_SIGNUP') return;
-    esSession = data;
-    if (data.event === 'CANCEL' && data.data?.error_message) toast(`Meta : ${data.data.error_message}`, true);
-  });
-
-  async function loadSignupConfig() {
-    try { esConfig = await api('GET', '/whatsapp-numbers/signup-config'); } catch { esConfig = null; }
-    if (esConfig?.enabled) loadFacebookSdk().catch(() => {});
-  }
-
-  async function finishSignup(code) {
-    // Le message de la fenêtre Meta peut arriver juste après le code : on l'attend un peu.
-    for (let i = 0; i < 20 && !esSession?.event?.startsWith('FINISH'); i++) await new Promise((r) => setTimeout(r, 100));
-    const info = esSession?.event?.startsWith('FINISH') ? esSession.data || {} : {};
-    const body = { code, event: esSession?.event };
-    for (const k of ['phone_number_id', 'waba_id', 'business_id']) if (info[k]) body[k] = String(info[k]);
-    if (!body.event) delete body.event;
-    const res = await api('POST', '/whatsapp-numbers/embedded-signup', body);
-    await loadNumbers();
-    if (res.warning) toast(res.warning, true);
-    else toast('WhatsApp connecté. Votre agent répond désormais à vos clients.');
-  }
-
-  $('#es-connect').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      await loadFacebookSdk();
-    } catch (err) { toast(err.message, true); btn.disabled = false; return; }
-    esSession = null;
-    // Le rappel de FB.login ne doit pas être une fonction async.
-    window.FB.login((response) => {
-      const code = response?.authResponse?.code;
-      if (!code) {
-        btn.disabled = false;
-        toast('Connexion annulée. Cliquez à nouveau sur « Connecter WhatsApp » pour reprendre.', true);
-        return;
-      }
-      finishSignup(code)
-        .catch((err) => toast(err.message, true))
-        .finally(() => { btn.disabled = false; });
-    }, {
-      config_id: esConfig.config_id,
-      response_type: 'code',
-      override_default_response_type: true,
-      extras: { setup: {} },
+  $('#wa-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const cc = f.cc.value;
+    let number = f.number.value.replace(/\D/g, '');
+    if (number.startsWith(cc) && number.length > 9) number = number.slice(cc.length);
+    // Au Congo, en Côte d'Ivoire et au Gabon, le 0 initial fait partie du numéro ; ailleurs c'est le préfixe national.
+    if (!['242', '225', '241'].includes(cc)) number = number.replace(/^0+/, '');
+    if (number.length < 6 || number.length > 12) { toast("Numéro invalide : saisissez-le sans l'indicatif.", true); return; }
+    withButton(f.querySelector('button[type=submit]'), async () => {
+      const res = await api('POST', '/whatsapp-numbers/hosted', { cc, number });
+      if (res.warning) toast(res.warning, true); else toast('Code envoyé par SMS.');
+      await loadNumbers();
+      $('#code-form').code.focus();
     });
   });
+
+  $('#code-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    withButton(f.querySelector('button[type=submit]'), async () => {
+      await api('POST', `/whatsapp-numbers/${pendingHosted.id}/hosted/verify`, { code: f.code.value.replace(/\D/g, '') });
+      f.reset();
+      await loadNumbers();
+      toast('Numéro connecté. Votre agent répond désormais à vos clients sur WhatsApp.');
+    });
+  });
+
+  const resend = (method) => (e) => withButton(e.currentTarget, async () => {
+    await api('POST', `/whatsapp-numbers/${pendingHosted.id}/hosted/resend`, { method });
+    toast(method === 'VOICE' ? 'Vous allez recevoir un appel avec le code.' : 'Nouveau code envoyé par SMS.');
+  });
+  $('#code-resend').addEventListener('click', resend('SMS'));
+  $('#code-call').addEventListener('click', resend('VOICE'));
+  $('#code-change').addEventListener('click', () => showCodeStep(null));
 
   async function withButton(btn, fn) {
     btn.disabled = true;
@@ -471,7 +442,6 @@
     $('#who').textContent = me.name;
     setView(true);
     window.scrollTo(0, 0);
-    await loadSignupConfig();
     await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts(), loadConversations()]);
   }
 

@@ -237,3 +237,80 @@ describe('connexion WhatsApp en un clic (Embedded Signup)', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('connexion par code SMS (numéro hébergé sur le WABA de Whazia)', () => {
+  const config = require('../src/config');
+  afterEach(() => { delete config.HOST_WABA_ID; delete config.HOST_ACCESS_TOKEN; delete config.SALES_WHATSAPP_NUMBERS; });
+
+  test('numéro, code SMS, validation : numéro actif', async () => {
+    config.HOST_WABA_ID = '700';
+    config.HOST_ACCESS_TOKEN = 'EAAG_token_whazia_permanent';
+    const a = await registerMerchant('Wax Shop');
+    let meta = mockMeta();
+    const start = await request(app).post('/api/v1/whatsapp-numbers/hosted').set(a.auth).send({ cc: '242', number: '061234567' });
+    meta.restore();
+    expect(start.status).toBe(201);
+    expect(start.body).toMatchObject({ phone_number_id: '901', display_phone_number: '+242 061234567', connected_via: 'hosted', registered: false, warning: null });
+    const add = meta.calls.find((c) => c.url.endsWith('/700/phone_numbers'));
+    expect(add.body).toEqual({ cc: '242', phone_number: '061234567', verified_name: 'Wax Shop' });
+    expect(meta.calls.find((c) => c.url.endsWith('/901/request_code')).body).toEqual({ code_method: 'SMS', language: 'fr' });
+
+    meta = mockMeta({ verifyFails: true });
+    const bad = await request(app).post(`/api/v1/whatsapp-numbers/${start.body.id}/hosted/verify`).set(a.auth).send({ code: '000000' });
+    meta.restore();
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/incorrect/);
+
+    meta = mockMeta();
+    const ok = await request(app).post(`/api/v1/whatsapp-numbers/${start.body.id}/hosted/verify`).set(a.auth).send({ code: '123456' });
+    meta.restore();
+    expect(ok.body).toMatchObject({ registered: true, webhook_subscribed: true });
+    expect(meta.calls.find((c) => c.url.endsWith('/901/verify_code')).body).toEqual({ code: '123456' });
+    expect(meta.calls.find((c) => c.url.endsWith('/901/register')).body.pin).toMatch(/^\d{6}$/);
+
+    meta = mockMeta();
+    const resend = await request(app).post(`/api/v1/whatsapp-numbers/${start.body.id}/hosted/resend`).set(a.auth).send({ method: 'VOICE' });
+    meta.restore();
+    expect(resend.status).toBe(200);
+    expect(meta.calls[0].body.code_method).toBe('VOICE');
+
+    const b = await registerMerchant('B');
+    meta = mockMeta();
+    const steal = await request(app).post('/api/v1/whatsapp-numbers/hosted').set(b.auth).send({ cc: '242', number: '061234567' });
+    meta.restore();
+    expect(steal.status).toBe(409);
+  });
+
+  test("sans variables : WABA et token du numéro de Whazia ; nouvel essai sur un numéro déjà ajouté", async () => {
+    const whazia = await registerMerchant('Whazia');
+    let meta = mockMeta({ wabas: { 222: ['111'] } });
+    await request(app).post('/api/v1/whatsapp-numbers').set(whazia.auth)
+      .send({ phone_number_id: '111', waba_id: '222', access_token: 'EAAG_token_whazia_123456' });
+    meta.restore();
+    config.SALES_WHATSAPP_NUMBERS = '111';
+
+    const a = await registerMerchant('Boutique');
+    // le numéro existe déjà dans le WABA : on le retrouve par son numéro affiché
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
+      const u = String(url);
+      const json = (d, st = 200) => new Response(JSON.stringify(d), { status: st, headers: { 'Content-Type': 'application/json' } });
+      if (opts.method === 'POST' && u.endsWith('/222/phone_numbers')) return json({ error: { message: 'already added' } }, 400);
+      if (u.includes('/222/phone_numbers')) return json({ data: [{ id: '902', display_phone_number: '+242 06 999 9999' }] });
+      return json({ success: true });
+    });
+    const res = await request(app).post('/api/v1/whatsapp-numbers/hosted').set(a.auth).send({ cc: '242', number: '069999999' });
+    const auth = spy.mock.calls.map(([, o]) => o?.headers?.Authorization).filter(Boolean);
+    spy.mockRestore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ phone_number_id: '902', waba_id: '222' });
+    expect(auth.every((h) => h === 'Bearer EAAG_token_whazia_123456')).toBe(true);
+  });
+
+  test('connexion désactivée sans compte hôte', async () => {
+    const a = await registerMerchant();
+    const res = await request(app).post('/api/v1/whatsapp-numbers/hosted').set(a.auth).send({ cc: '242', number: '061234567' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/pas encore activée/);
+  });
+});
+

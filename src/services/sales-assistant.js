@@ -135,7 +135,7 @@ Fonctionnement :
 Mise en route, depuis l'espace marchand ${where} :
 1. Créer son compte : nom de la boutique, email, mot de passe. L'essai démarre tout de suite.
 2. Configurer son agent (section « Votre agent ») : décrire en texte simple sa boutique, ses produits et services, la livraison, les horaires, le paiement, tout ce que l'agent doit savoir.
-3. Connecter son numéro WhatsApp dédié : un clic sur « Connecter WhatsApp », connexion avec son compte Facebook, saisie du code reçu par SMS. Aucun identifiant technique à chercher.
+3. Connecter son numéro WhatsApp dédié : choisir son pays, saisir le numéro, puis le code reçu par SMS. Pas besoin de compte Facebook ni d'identifiant technique.
 
 Formules (mensuelles, en FCFA, toutes les fonctionnalités dans chaque formule) :
 ${plans}
