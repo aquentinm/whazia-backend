@@ -31,11 +31,18 @@
       <a href="#compte" class="nav-link" data-auth="login">Se connecter</a>
       <a href="#compte" class="btn btn-sm" data-auth="register">Essai gratuit</a>
     </nav>
+    <span id="app-tag" class="app-tag" hidden>Espace marchand</span>
     <div class="who">
-      <span id="who"></span>
-      <button type="button" id="plan-badge" class="plan-badge" hidden title="Voir mon abonnement"></button>
+      <span id="who-avatar" class="who-avatar" aria-hidden="true"></span>
+      <div class="who-text">
+        <span id="who"></span>
+        <button type="button" id="plan-badge" class="plan-badge" hidden title="Voir mon abonnement"></button>
+      </div>
     </div>
-    <button id="logout" class="link" hidden>Se déconnecter</button>
+    <button id="logout" class="logout" hidden aria-label="Se déconnecter" title="Se déconnecter">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      <span>Déconnexion</span>
+    </button>
   </header>
 
   <div id="landing" class="lp">
