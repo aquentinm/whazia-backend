@@ -42,8 +42,9 @@ function buildSalesPrompt({ channel = 'web' } = {}) {
   const plans = Object.values(PLANS)
     .map((p) => `- ${p.name} : ${fcfa(p.price)} par mois, ${nb(p.conversations)} conversations par mois`)
     .join('\n');
+  const mail = config.CONTACT_EMAIL ? ` L'adresse e-mail de ${name} est ${config.CONTACT_EMAIL} : donne-la si on te la demande.` : '';
   const contact = wa
-    ? "Pour une question que tu ne peux pas traiter, ou si la personne veut parler à un humain, transfère à l'équipe avec l'outil escalate_to_human."
+    ? `Pour une question que tu ne peux pas traiter, ou si la personne veut parler à un humain, transfère à l'équipe avec l'outil escalate_to_human.${mail}`
     : email
       ? `Pour une question que tu ne peux pas traiter (compte, paiement, problème technique, réclamation, partenariat…), ou si la personne veut parler à un humain, réponds qu'un membre de l'équipe lui répondra personnellement par e-mail, et commence ta réponse par la balise ${HUMAN_TAG} (elle est retirée avant l'envoi).`
       : config.CONTACT_EMAIL

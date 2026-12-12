@@ -96,3 +96,13 @@ test('Julie doit recommander une formule dès sa 3e réponse', async () => {
   await request(app).post('/api/v1/sales-chat').send({ messages: history }).expect(200);
   expect(requests[0].messages.at(-1).content).toBe("C'est ta réponse n° 3. Si tu n'as pas encore recommandé une formule précise, fais-le dans ce message.");
 });
+
+test("Julie WhatsApp connaît l'adresse e-mail de contact", () => {
+  const before = config.CONTACT_EMAIL;
+  config.CONTACT_EMAIL = 'contact@whazia.test';
+  try {
+    expect(sales.buildSalesPrompt({ channel: 'whatsapp' })).toContain("L'adresse e-mail de Whazia est contact@whazia.test");
+  } finally {
+    config.CONTACT_EMAIL = before;
+  }
+});

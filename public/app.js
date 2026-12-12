@@ -204,7 +204,18 @@
 
   async function openConversation(c, box) {
     const full = await api('GET', `/conversations/${c.id}`);
-    box.replaceChildren(...full.messages.map((m) => {
+    // Conversation transférée ou résolue : l'agent se tait jusqu'à ce qu'on lui rende la main.
+    const handback = [];
+    if (full.status && full.status !== 'ai') {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: "Rendre la main à l'agent" });
+      b.addEventListener('click', () => withButton(b, async () => {
+        await api('POST', `/conversations/${c.id}/handback`);
+        toast("L'agent répondra au prochain message de ce client.");
+        await loadConversations();
+      }));
+      handback.push(b);
+    }
+    box.replaceChildren(...handback, ...full.messages.map((m) => {
       const el = Object.assign(document.createElement('div'), { className: `msg${m.sender === 'customer' ? '' : ' out'}` });
       const meta = document.createElement('small');
       meta.textContent = `${WHO[m.sender] || m.sender} · ${when(m.created_at)}${m.delivery_status === 'failed' ? ' · non envoyé' : ''}`;
