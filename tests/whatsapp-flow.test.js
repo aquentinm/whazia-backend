@@ -127,6 +127,8 @@ describe('agent IA', () => {
       expect(system).not.toContain('Robe wax');
       expect(reqs[1].system[2].text).toBe("C'est ta réponse n° 2.");
       expect(reqs[0].tools[0].name).toBe('escalate_to_human');
+      expect(system).toContain('stop_replying');
+      expect(system).toContain('prix sur mesure');
       const { rows } = await db.query('SELECT count(*)::int AS n FROM usage_events');
       expect(rows[0].n).toBe(0);
     } finally {
@@ -207,6 +209,54 @@ describe('escalade vers un humain', () => {
       expect(meta.calls.some((c) => c.url.includes('api.resend.com'))).toBe(false);
     } finally {
       Object.assign(config, { ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined });
+    }
+  });
+
+  test('insultes ou spam : silence sans message ni alerte', async () => {
+    const config = require('../src/config');
+    Object.assign(config, {
+      SALES_WHATSAPP_NUMBERS: '111', ALERT_EMAIL: 'equipe@whazia.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'Whazia <a@whazia.test>',
+    });
+    try {
+      const reqs = fakeClaude({
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', id: 't1', name: 'stop_replying', input: { reason: 'insultes' } }],
+      });
+      await processWebhook(inboundPayload({ text: 'espèce de ...' }));
+      expect(reqs[0].tools.map((t) => t.name)).toEqual(['escalate_to_human', 'stop_replying']);
+      expect(meta.sent()).toHaveLength(0);
+      expect(meta.calls.some((c) => c.url.includes('api.resend.com'))).toBe(false);
+      const [conv] = await conversations();
+      expect(conv).toMatchObject({ status: 'human', escalation_reason: 'silence : insultes' });
+      await processWebhook(inboundPayload({ id: 'wamid.x2', text: 'encore' }));
+      expect(reqs).toHaveLength(1);
+    } finally {
+      Object.assign(config, {
+        SALES_WHATSAPP_NUMBERS: undefined, ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined,
+      });
+    }
+  });
+
+  test('plafond de réponses sur 24 h : silence et alerte (Julie)', async () => {
+    const config = require('../src/config');
+    Object.assign(config, {
+      DAILY_REPLY_CAP: 2, SALES_WHATSAPP_NUMBERS: '111', ALERT_EMAIL: 'equipe@whazia.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'Whazia <a@whazia.test>',
+    });
+    try {
+      const reqs = fakeClaude(textReply('a'), textReply('b'), textReply('c'));
+      await processWebhook(inboundPayload({ id: 'wamid.c1', text: '1' }));
+      await processWebhook(inboundPayload({ id: 'wamid.c2', text: '2' }));
+      await processWebhook(inboundPayload({ id: 'wamid.c3', text: '3' }));
+      expect(reqs).toHaveLength(2);
+      expect(meta.sent()).toHaveLength(2);
+      const mail = meta.calls.find((c) => c.url.includes('api.resend.com'));
+      expect(mail.body.text).toContain('plafond de 2 réponses en 24 h');
+      const [conv] = await conversations();
+      expect(conv.status).toBe('human');
+    } finally {
+      Object.assign(config, {
+        DAILY_REPLY_CAP: 30, SALES_WHATSAPP_NUMBERS: undefined, ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined,
+      });
     }
   });
 

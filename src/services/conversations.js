@@ -85,12 +85,13 @@ async function setStatus(conversationId, merchantId, status, reason = null) {
   return rows[0] || null;
 }
 
-async function escalate({ conversation, number, reason, text }) {
+// alert = false : silence sans e-mail à l'équipe (insultes, spam).
+async function escalate({ conversation, number, reason, text, alert = true }) {
   await setStatus(conversation.id, conversation.merchant_id, 'human', reason);
   logger.info({ conversationId: conversation.id, reason }, 'conversation escaladée');
   if (text) await sendAndStore({ conversation, number, sender: 'ai', text }).catch(() => {});
   // Conversation de Julie (numéro de Whazia) : l'équipe est prévenue par e-mail.
-  if (salesAssistant.isSalesNumber(number)) {
+  if (alert && salesAssistant.isSalesNumber(number)) {
     const { rows: [last] } = await db.query(
       `SELECT body FROM messages WHERE conversation_id = $1 AND sender = 'customer' ORDER BY created_at DESC LIMIT 1`,
       [conversation.id],
@@ -174,6 +175,19 @@ async function runAgent(conversation, number, incomingWaMessageId) {
     return;
   }
 
+  // Plafond de réponses de l'agent par client sur 24 h : silence, et l'équipe est prévenue (Julie).
+  if (config.DAILY_REPLY_CAP > 0) {
+    const { rows: [{ n }] } = await db.query(
+      `SELECT count(*)::int AS n FROM messages
+       WHERE conversation_id = $1 AND sender = 'ai' AND created_at > now() - interval '24 hours'`,
+      [conversation.id],
+    );
+    if (n >= config.DAILY_REPLY_CAP) {
+      await escalate({ conversation, number, reason: `plafond de ${config.DAILY_REPLY_CAP} réponses en 24 h atteint` });
+      return;
+    }
+  }
+
   if (incomingWaMessageId) {
     whatsapp.markReadWithTyping({
       phoneNumberId: number.phone_number_id, token: number.token, messageId: incomingWaMessageId,
@@ -197,6 +211,8 @@ async function runAgent(conversation, number, incomingWaMessageId) {
     await sendAndStore({ conversation, number, sender: 'ai', text: result.text });
   } else if (result.action === 'escalate') {
     await escalate({ conversation, number, reason: result.reason, text: result.text });
+  } else if (result.action === 'silence') {
+    await escalate({ conversation, number, reason: `silence : ${result.reason}`, alert: false });
   }
 }
 
