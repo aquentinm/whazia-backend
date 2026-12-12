@@ -34,6 +34,7 @@ function createApp() {
   // Webhook Meta avant express.json() : il a besoin du corps brut.
   app.use('/api/v1/webhook', require('./routes/webhook'));
   app.use('/api/v1/payments/callback', require('./routes/payment-callbacks'));
+  app.get('/api/v1/gmail/callback', require('./routes/gmail').callback);
 
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/v1/admin', require('./routes/admin'));
