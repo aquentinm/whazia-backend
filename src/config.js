@@ -1,6 +1,18 @@
 require('dotenv').config({ quiet: true });
 const { z } = require('zod');
 
+// Identifiant Meta saisi à la main : on garde les chiffres (espaces, guillemets ou
+// libellé collés par erreur n'empêchent pas le démarrage). Vide = absent.
+const metaId = z.preprocess(
+  (v) => (typeof v === 'string' ? v.replace(/\D/g, '') || undefined : v),
+  z.string().optional(),
+);
+// Token collé à la main : sans espaces, retours à la ligne, guillemets ni « Bearer ».
+const pastedToken = z.preprocess(
+  (v) => (typeof v === 'string' ? v.replace(/["'\s]/g, '').replace(/^bearer(?=EA)/i, '') || undefined : v),
+  z.string().optional(),
+);
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(3000),
@@ -33,15 +45,15 @@ const schema = z.object({
   // virgules : phone_number_id Meta ou numéro affiché (ex. 242050621003). Pas de quota d'abonnement.
   SALES_WHATSAPP_NUMBERS: z.string().optional(),
 
-  META_APP_ID: z.string().regex(/^\d+$/).optional(),
+  META_APP_ID: metaId,
   META_APP_SECRET: z.string().min(1),
   // Bouton « Connecter WhatsApp » (Embedded Signup) : ID de la configuration
   // Facebook Login for Business. Absent = seule la saisie manuelle est proposée.
-  META_ES_CONFIG_ID: z.string().regex(/^\d*$/).optional(),
+  META_ES_CONFIG_ID: metaId,
   // Numéros des marchands connectés par code SMS : hébergés sur le WABA de Whazia.
   // Sans ces variables, on reprend le WABA et le token du numéro de Whazia (SALES_WHATSAPP_NUMBERS).
-  HOST_WABA_ID: z.string().regex(/^\d*$/).optional(),
-  HOST_ACCESS_TOKEN: z.string().optional(),
+  HOST_WABA_ID: metaId,
+  HOST_ACCESS_TOKEN: pastedToken,
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
   META_API_VERSION: z.string().default('v23.0'),
   META_GRAPH_URL: z.string().default('https://graph.facebook.com'),
