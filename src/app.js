@@ -60,6 +60,7 @@ function createApp() {
   const api = express.Router();
   api.use(requireAuth);
   api.use('/agent', require('./routes/agent'));
+  api.use('/setup', require('./routes/setup'));
   api.use('/knowledge', require('./routes/knowledge'));
   api.use('/products', require('./routes/products'));
   api.use('/whatsapp-numbers', require('./routes/whatsapp-numbers'));

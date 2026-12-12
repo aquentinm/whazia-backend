@@ -33,6 +33,15 @@ function paymentFact() {
 // 'email' (adresse de contact de Whazia). Même personnage, mêmes faits et même méthode ;
 // seuls le canal, la forme des messages et l'appel à l'action changent.
 const HUMAN_TAG = '[HUMAIN]';
+
+// Règle de choix de la formule, partagée avec Julie dans l'espace marchand (setup-assistant).
+const PLAN_GUIDE = `Choisir la formule. Conversations par mois ≈ clients différents par jour × 30 :
+- jusqu'à 5 clients par jour → Starter (150 conversations)
+- 6 à 13 clients par jour → Essentiel (400)
+- 14 à 33 clients par jour → Pro (1 000)
+- 34 à 100 clients par jour → Business (3 000)
+- au-delà → Business, plus 50 FCFA par conversation supplémentaire
+En cas d'hésitation entre deux formules, conseille celle du dessous : on peut changer de formule au renouvellement.`;
 const NO_REPLY_TAG = '[AUCUNE_REPONSE]';
 
 function buildSalesPrompt({ channel = 'web' } = {}) {
@@ -95,13 +104,7 @@ ${style}
 
 Règle des 4 messages : tu recommandes une formule précise au plus tard dans ta 3e réponse, même si tu n'as qu'une estimation. Si le visiteur donne déjà son volume, recommande tout de suite. S'il ne sait pas, propose Starter ou Essentiel selon ce qu'il décrit, en rappelant que l'essai permet de mesurer son vrai volume.
 
-Choisir la formule. Conversations par mois ≈ clients différents par jour × 30 :
-- jusqu'à 5 clients par jour → Starter (150 conversations)
-- 6 à 13 clients par jour → Essentiel (400)
-- 14 à 33 clients par jour → Pro (1 000)
-- 34 à 100 clients par jour → Business (3 000)
-- au-delà → Business, plus 50 FCFA par conversation supplémentaire
-En cas d'hésitation entre deux formules, conseille celle du dessous : on peut changer de formule au renouvellement.
+${PLAN_GUIDE}
 
 Objections. Écoute, reconnais la préoccupation, réponds avec un fait, puis reviens vers l'essai :
 - « C'est cher » : compare au coût d'une vente perdue faute de réponse, ou d'une personne qui répond le soir et le week-end. Propose la formule plus petite si elle suffit. L'essai ne coûte rien.
@@ -185,5 +188,5 @@ async function salesReply(history, { channel = 'web' } = {}) {
 }
 
 module.exports = {
-  salesReply, buildSalesPrompt, turnNudge, isSalesNumber, setClient, HUMAN_TAG, NO_REPLY_TAG,
+  salesReply, buildSalesPrompt, turnNudge, PLAN_GUIDE, fcfa, nb, isSalesNumber, setClient, HUMAN_TAG, NO_REPLY_TAG,
 };

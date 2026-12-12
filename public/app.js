@@ -90,6 +90,7 @@
   function logout() {
     token = null;
     localStorage.removeItem('whazia_token');
+    sessionStorage.removeItem('whazia_setup');
     showAuth();
   }
 
@@ -119,7 +120,7 @@
     const body = formData(f);
     if (!body.sector) delete body.sector;
     await signedIn(await api('POST', '/auth/register', body));
-    toast('Compte créé. Décrivez maintenant votre boutique à votre agent (étape 1).');
+    toast('Compte créé. Cliquez sur « Configurer mon agent » : Julie vous guide en quelques questions.');
   });
   $('#logout').addEventListener('click', logout);
 
@@ -516,6 +517,20 @@
     f.currency.value = body.currency;
     await loadProducts();
   });
+
+  // ---------- pont avec setup.js (« Configurer mon agent ») ----------
+  window.whaziaApp = {
+    api,
+    toast,
+    reloadConfig: () => Promise.all([loadAgent(), loadFaq(), loadProducts()]),
+    // Ouvre la section Abonnement sur la formule conseillée par Julie.
+    showPlan(planId) {
+      $('#plans-box').open = true;
+      const input = document.querySelector(`#plans input[value="${planId}"]`);
+      if (input && !input.hidden && billingData) { input.checked = true; updateTotal(); }
+      $('#billing').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+  };
 
   // ---------- démarrage ----------
   if (token) setView(true);
