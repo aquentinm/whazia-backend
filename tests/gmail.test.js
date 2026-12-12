@@ -135,8 +135,10 @@ test('envois automatiques et listes de diffusion : pas de réponse', async () =>
   expect(calls.some((c) => c.url.endsWith('/messages/send'))).toBe(false);
 });
 
-test("balise [HUMAIN] : réponse d'attente, fil étoilé, Julie se retire du fil", async () => {
+test("balise [HUMAIN] : réponse d'attente, fil étoilé, alerte à l'équipe, Julie se retire du fil", async () => {
   await connect();
+  const config = require('../src/config');
+  config.ALERT_EMAIL = 'equipe@whazia.test';
   fakeJulie('[HUMAIN] Bonjour, un membre de l\'équipe vous répond très vite.\n\nJulie');
   const calls = mockGoogle({ inbox: [msg('h1', { threadId: 'th', text: 'Mon paiement a été débité deux fois !' })] });
   expect(await gmail.pollInbox()).toMatchObject({ human: 1 });
@@ -144,6 +146,12 @@ test("balise [HUMAIN] : réponse d'attente, fil étoilé, Julie se retire du fil
   expect(Buffer.from(raw.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString()).not.toContain('[HUMAIN]');
   const modify = calls.find((c) => c.url.includes('/threads/th/modify'));
   expect(JSON.parse(modify.body).addLabelIds).toContain('STARRED');
+  const sends = calls.filter((c) => c.url.endsWith('/messages/send'));
+  expect(sends).toHaveLength(2);
+  const alert = Buffer.from(JSON.parse(sends[1].body).raw, 'base64url').toString();
+  expect(alert).toContain('To: equipe@whazia.test');
+  expect(Buffer.from(alert.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString()).toContain('débité deux fois');
+  config.ALERT_EMAIL = undefined;
 
   const requests = fakeJulie('ne doit pas partir');
   mockGoogle({ inbox: [msg('h2', { threadId: 'th', text: 'Alors ?' })] });
