@@ -119,7 +119,7 @@
     const body = formData(f);
     if (!body.sector) delete body.sector;
     await signedIn(await api('POST', '/auth/register', body));
-    toast('Compte créé. Connectez maintenant votre numéro WhatsApp.');
+    toast('Compte créé. Décrivez maintenant votre boutique à votre agent (étape 1).');
   });
   $('#logout').addEventListener('click', logout);
 
