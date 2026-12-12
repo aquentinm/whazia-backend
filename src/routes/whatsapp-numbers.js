@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
 const db = require('../db/pool');
@@ -6,9 +7,12 @@ const { encrypt, decrypt } = require('../lib/crypto');
 const { HttpError } = require('../lib/http-error');
 const whatsapp = require('../services/whatsapp');
 const logger = require('../logger');
+const config = require('../config');
 
 const router = express.Router();
-const PUBLIC = 'id, phone_number_id, waba_id, display_phone_number, webhook_subscribed, created_at';
+const PUBLIC = `id, phone_number_id, waba_id, display_phone_number, webhook_subscribed, connected_via, created_at,
+  (connected_via <> 'embedded_signup' OR pin_encrypted IS NOT NULL) AS registered`;
+const digits = z.string().trim().regex(/^\d+$/, 'identifiant numérique attendu');
 
 router.get('/', async (req, res) => {
   const { rows } = await db.query(
@@ -46,6 +50,46 @@ async function linkWaba({ phoneNumberId, token, hint, businessId }) {
   }
 }
 
+async function assertFree(phoneNumberId, merchantId) {
+  const { rows: [existing] } = await db.query(
+    'SELECT merchant_id FROM whatsapp_numbers WHERE phone_number_id = $1', [phoneNumberId],
+  );
+  if (existing && existing.merchant_id !== merchantId) {
+    throw new HttpError(409, 'Ce numéro est déjà connecté à un autre compte');
+  }
+}
+
+// Enregistre (ou met à jour) le numéro du marchand, token chiffré.
+async function saveNumber(merchantId, { phoneNumberId, wabaId, display, token, subscribed, pin = null, via = 'manual' }) {
+  const { rows: [row] } = await db.query(
+    `INSERT INTO whatsapp_numbers (merchant_id, phone_number_id, waba_id, display_phone_number, access_token_encrypted,
+                                   webhook_subscribed, pin_encrypted, connected_via)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (phone_number_id) DO UPDATE
+       SET waba_id = EXCLUDED.waba_id, display_phone_number = EXCLUDED.display_phone_number,
+           access_token_encrypted = EXCLUDED.access_token_encrypted, webhook_subscribed = EXCLUDED.webhook_subscribed,
+           pin_encrypted = COALESCE(EXCLUDED.pin_encrypted, whatsapp_numbers.pin_encrypted),
+           connected_via = EXCLUDED.connected_via
+       WHERE whatsapp_numbers.merchant_id = EXCLUDED.merchant_id
+     RETURNING ${PUBLIC}`,
+    [merchantId, phoneNumberId, wabaId, display ?? null, encrypt(token), subscribed, pin ? encrypt(pin) : null, via],
+  );
+  if (!row) throw new HttpError(409, 'Ce numéro est déjà connecté à un autre compte');
+  return row;
+}
+
+// Enregistre le numéro sur la Cloud API avec un PIN aléatoire ; renvoie le PIN.
+async function registerWithPin(phoneNumberId, token) {
+  const pin = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  try {
+    await whatsapp.registerNumber({ phoneNumberId, token, pin });
+    return pin;
+  } catch (err) {
+    logger.warn({ phoneNumberId, err: err.message, code: err.meta?.code }, 'enregistrement du numéro échoué');
+    throw err;
+  }
+}
+
 async function loadOwnNumber(req) {
   const { rows: [n] } = await db.query(
     'SELECT * FROM whatsapp_numbers WHERE id = $1 AND merchant_id = $2', [req.params.id, req.merchantId],
@@ -59,12 +103,7 @@ async function loadOwnNumber(req) {
 router.post('/', validate(connectSchema), async (req, res) => {
   const { phone_number_id: phoneNumberId, waba_id: wabaId, access_token: token } = req.body;
 
-  const { rows: existing } = await db.query(
-    'SELECT merchant_id FROM whatsapp_numbers WHERE phone_number_id = $1', [phoneNumberId],
-  );
-  if (existing[0] && existing[0].merchant_id !== req.merchantId) {
-    throw new HttpError(409, 'Ce numéro est déjà connecté à un autre compte');
-  }
+  await assertFree(phoneNumberId, req.merchantId);
 
   const info = await whatsapp.fetchPhoneNumber({ phoneNumberId, token });
 
@@ -72,18 +111,87 @@ router.post('/', validate(connectSchema), async (req, res) => {
     phoneNumberId, token, hint: wabaId, businessId: req.body.business_id,
   });
 
-  const { rows } = await db.query(
-    `INSERT INTO whatsapp_numbers (merchant_id, phone_number_id, waba_id, display_phone_number, access_token_encrypted, webhook_subscribed)
-     VALUES ($1,$2,$3,$4,$5,$6)
-     ON CONFLICT (phone_number_id) DO UPDATE
-       SET waba_id = EXCLUDED.waba_id, display_phone_number = EXCLUDED.display_phone_number,
-           access_token_encrypted = EXCLUDED.access_token_encrypted, webhook_subscribed = EXCLUDED.webhook_subscribed
-       WHERE whatsapp_numbers.merchant_id = EXCLUDED.merchant_id
-     RETURNING ${PUBLIC}`,
-    [req.merchantId, phoneNumberId, resolvedWaba ?? wabaId ?? null, info.display_phone_number ?? null, encrypt(token), subscribed],
-  );
-  if (!rows[0]) throw new HttpError(409, 'Ce numéro est déjà connecté à un autre compte');
-  res.status(201).json({ ...rows[0], warning });
+  const row = await saveNumber(req.merchantId, {
+    phoneNumberId, wabaId: resolvedWaba ?? wabaId ?? null, display: info.display_phone_number, token, subscribed,
+  });
+  res.status(201).json({ ...row, warning });
+});
+
+// Réglages du bouton « Connecter WhatsApp » (Embedded Signup de Meta).
+router.get('/signup-config', (_req, res) => {
+  const enabled = Boolean(config.META_APP_ID && config.META_ES_CONFIG_ID);
+  res.json({
+    enabled,
+    app_id: enabled ? config.META_APP_ID : null,
+    config_id: enabled ? config.META_ES_CONFIG_ID : null,
+    api_version: config.META_API_VERSION,
+  });
+});
+
+const signupSchema = z.object({
+  code: z.string().trim().min(10).max(2000),
+  phone_number_id: digits.optional(),
+  waba_id: digits.optional(),
+  business_id: digits.optional(),
+  event: z.string().trim().max(60).optional(),
+}).strict();
+
+// Fin de l'Embedded Signup : le navigateur envoie le code (30 s de validité) et,
+// si Meta les a transmis, le WABA et le numéro choisis. On échange le code contre
+// le token business du client, on abonne l'app au WABA, on enregistre le numéro
+// sur la Cloud API (PIN aléatoire) puis on le relie au marchand.
+router.post('/embedded-signup', validate(signupSchema), async (req, res) => {
+  if (!config.META_ES_CONFIG_ID) throw new HttpError(400, 'Connexion WhatsApp en un clic indisponible pour le moment');
+  const token = await whatsapp.exchangeCode(req.body.code);
+  const warnings = [];
+
+  let wabaId = req.body.waba_id;
+  if (!wabaId) {
+    const ids = await whatsapp.wabaIdsFromToken(token).catch((err) => {
+      logger.warn({ err: err.message }, 'debug_token après Embedded Signup');
+      return [];
+    });
+    wabaId = ids[ids.length - 1];
+  }
+  if (!wabaId) throw new HttpError(400, "Meta n'a pas transmis votre compte WhatsApp Business. Recommencez la connexion jusqu'au bout.");
+
+  let phoneNumberId = req.body.phone_number_id;
+  if (!phoneNumberId) {
+    const numbers = await whatsapp.listPhoneNumbers({ wabaId, token }).catch(() => []);
+    if (numbers.length === 1) phoneNumberId = String(numbers[0].id);
+  }
+  if (!phoneNumberId) {
+    throw new HttpError(400, "Aucun numéro n'a été choisi. Recommencez la connexion et ajoutez votre numéro WhatsApp.");
+  }
+  await assertFree(phoneNumberId, req.merchantId);
+
+  let subscribed = true;
+  try {
+    await whatsapp.subscribeApp({ wabaId, token });
+  } catch (err) {
+    subscribed = false;
+    logger.warn({ wabaId, err: err.message }, 'abonnement WABA échoué (Embedded Signup)');
+    warnings.push(`l'abonnement aux messages a échoué (${err.message})`);
+  }
+
+  // Un numéro venu de l'application WhatsApp Business (coexistence) est déjà actif :
+  // pas d'enregistrement. Sinon, on l'enregistre avec un PIN choisi par Whazia.
+  const coexistence = req.body.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING';
+  let pin = null;
+  if (!coexistence) {
+    try {
+      pin = await registerWithPin(phoneNumberId, token);
+    } catch (err) {
+      warnings.push(`l'activation du numéro a échoué (${err.message})`);
+    }
+  }
+
+  const info = await whatsapp.fetchPhoneNumber({ phoneNumberId, token }).catch(() => ({}));
+  const row = await saveNumber(req.merchantId, {
+    phoneNumberId, wabaId, display: info.display_phone_number, token, subscribed, pin, via: coexistence ? 'coexistence' : 'embedded_signup',
+  });
+  const warning = warnings.length ? `Numéro relié, mais ${warnings.join(' et ')}. Cliquez sur « Réessayer » ou contactez-nous.` : null;
+  res.status(201).json({ ...row, warning });
 });
 
 const retrySchema = z.object({
@@ -98,12 +206,22 @@ router.post('/:id/retry', validate(retrySchema), async (req, res) => {
     phoneNumberId: n.phone_number_id, token: n.token,
     hint: req.body.waba_id || n.waba_id, businessId: req.body.business_id,
   });
+  let pin = null;
+  let warning = r.warning;
+  if (n.connected_via === 'embedded_signup' && !n.pin_encrypted) {
+    try {
+      pin = await registerWithPin(n.phone_number_id, n.token);
+    } catch (err) {
+      warning = [warning, `L'activation du numéro a échoué (${err.message}).`].filter(Boolean).join(' ');
+    }
+  }
   const { rows: [row] } = await db.query(
-    `UPDATE whatsapp_numbers SET waba_id = COALESCE($3, waba_id), webhook_subscribed = $4
+    `UPDATE whatsapp_numbers SET waba_id = COALESCE($3, waba_id), webhook_subscribed = $4,
+            pin_encrypted = COALESCE($5, pin_encrypted)
      WHERE id = $1 AND merchant_id = $2 RETURNING ${PUBLIC}`,
-    [n.id, req.merchantId, r.wabaId, r.subscribed],
+    [n.id, req.merchantId, r.wabaId, r.subscribed, pin ? encrypt(pin) : null],
   );
-  res.json({ ...row, warning: r.warning, trace: r.trace });
+  res.json({ ...row, warning, trace: r.trace });
 });
 
 // Diagnostic en lecture seule : ce que Meta laisse voir avec le token enregistré.

@@ -147,3 +147,93 @@ describe('numéros WhatsApp', () => {
     expect(res.body.warning).toMatch(/introuvable/);
   });
 });
+
+describe('connexion WhatsApp en un clic (Embedded Signup)', () => {
+  const config = require('../src/config');
+  beforeAll(() => { config.META_APP_ID = '2266489434290846'; config.META_ES_CONFIG_ID = '987654321'; });
+  afterAll(() => { delete config.META_APP_ID; delete config.META_ES_CONFIG_ID; });
+
+  test('réglages du bouton', async () => {
+    const a = await registerMerchant();
+    const res = await request(app).get('/api/v1/whatsapp-numbers/signup-config').set(a.auth);
+    expect(res.body).toMatchObject({ enabled: true, app_id: '2266489434290846', config_id: '987654321' });
+  });
+
+  test('code échangé, WABA abonné, numéro enregistré avec un PIN', async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta();
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth)
+      .send({ code: 'AQBcode_de_test', phone_number_id: '111', waba_id: '222', business_id: '333', event: 'FINISH' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      phone_number_id: '111', waba_id: '222', webhook_subscribed: true, registered: true, connected_via: 'embedded_signup', warning: null,
+    });
+    const exchange = meta.calls.find((c) => c.url.includes('/oauth/access_token'));
+    expect(exchange.url).toContain('client_id=2266489434290846');
+    expect(exchange.url).toContain('code=AQBcode_de_test');
+    const reg = meta.calls.find((c) => c.url.endsWith('/111/register'));
+    expect(reg.body).toMatchObject({ messaging_product: 'whatsapp' });
+    expect(reg.body.pin).toMatch(/^\d{6}$/);
+    expect(meta.calls.some((c) => c.url.endsWith('/222/subscribed_apps'))).toBe(true);
+    const { rows: [n] } = await db.query('SELECT access_token_encrypted, pin_encrypted FROM whatsapp_numbers');
+    expect(n.access_token_encrypted).not.toContain('EAAG');
+    expect(n.pin_encrypted).not.toContain(reg.body.pin);
+  });
+
+  test("WABA et numéro retrouvés si la fenêtre Meta ne les a pas transmis", async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ wabas: { 444: ['555'] } });
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth).send({ code: 'AQBcode_de_test' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ phone_number_id: '555', waba_id: '444' });
+  });
+
+  test("numéro de l'application WhatsApp Business : pas d'enregistrement", async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta();
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth)
+      .send({ code: 'AQBcode_de_test', phone_number_id: '111', waba_id: '222', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' });
+    meta.restore();
+    expect(res.body).toMatchObject({ connected_via: 'coexistence', registered: true, warning: null });
+    expect(meta.calls.some((c) => c.url.endsWith('/register'))).toBe(false);
+  });
+
+  test("activation échouée puis réussie avec « Réessayer »", async () => {
+    const a = await registerMerchant();
+    let meta = mockMeta({ registerFails: true });
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth)
+      .send({ code: 'AQBcode_de_test', phone_number_id: '111', waba_id: '222' });
+    meta.restore();
+    expect(res.body).toMatchObject({ registered: false, webhook_subscribed: true });
+    expect(res.body.warning).toMatch(/activation/);
+
+    meta = mockMeta();
+    const retry = await request(app).post(`/api/v1/whatsapp-numbers/${res.body.id}/retry`).set(a.auth).send({});
+    meta.restore();
+    expect(retry.body).toMatchObject({ registered: true, warning: null });
+    expect(meta.calls.some((c) => c.url.endsWith('/111/register'))).toBe(true);
+  });
+
+  test('code expiré refusé, aucun numéro enregistré', async () => {
+    const a = await registerMerchant();
+    const meta = mockMeta({ codeFails: true });
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth).send({ code: 'AQBcode_de_test' });
+    meta.restore();
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/expired/);
+    expect((await db.query('SELECT 1 FROM whatsapp_numbers')).rowCount).toBe(0);
+  });
+
+  test('désactivé sans configuration', async () => {
+    const a = await registerMerchant();
+    const saved = config.META_ES_CONFIG_ID;
+    delete config.META_ES_CONFIG_ID;
+    const cfg = await request(app).get('/api/v1/whatsapp-numbers/signup-config').set(a.auth);
+    const res = await request(app).post('/api/v1/whatsapp-numbers/embedded-signup').set(a.auth).send({ code: 'AQBcode_de_test' });
+    config.META_ES_CONFIG_ID = saved;
+    expect(cfg.body.enabled).toBe(false);
+    expect(res.status).toBe(400);
+  });
+});

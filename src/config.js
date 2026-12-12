@@ -35,6 +35,9 @@ const schema = z.object({
 
   META_APP_ID: z.string().regex(/^\d+$/).optional(),
   META_APP_SECRET: z.string().min(1),
+  // Bouton « Connecter WhatsApp » (Embedded Signup) : ID de la configuration
+  // Facebook Login for Business. Absent = seule la saisie manuelle est proposée.
+  META_ES_CONFIG_ID: z.string().regex(/^\d*$/).optional(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
   META_API_VERSION: z.string().default('v23.0'),
   META_GRAPH_URL: z.string().default('https://graph.facebook.com'),

@@ -345,3 +345,8 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 /* Vidéo de présentation (format vertical) */
 .video-player { max-width: 400px !important; background: #000; }
 .video-player video { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 85vh; max-height: 85svh; background: #000; }
+
+/* Bouton « Connecter WhatsApp » (Embedded Signup de Meta) */
+#es-box { margin: 8px 0 16px; }
+button.wa-connect { font-size: 16px; padding: 14px 22px; border-radius: 10px; background: #25d366; color: #0b3d22; }
+button.wa-connect:hover { background: #1fbe5b; }

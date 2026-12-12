@@ -13,7 +13,21 @@ const { errorHandler } = require('./middleware/error');
 function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(helmet());
+  // Le SDK Facebook (bouton « Connecter WhatsApp ») charge un script, ouvre une
+  // fenêtre et des iframes facebook.com : CSP élargie et COOP qui garde le lien
+  // avec la fenêtre ouverte (sinon le code de connexion n'arrive jamais).
+  const fb = ['https://connect.facebook.net', 'https://*.facebook.com'];
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'script-src': ["'self'", ...fb],
+        'frame-src': ["'self'", ...fb],
+        'connect-src': ["'self'", ...fb, 'https://graph.facebook.com'],
+        'img-src': ["'self'", 'data:', ...fb, 'https://*.fbcdn.net'],
+      },
+    },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  }));
   app.use(cors({ origin: config.CORS_ORIGIN === '*' ? true : config.CORS_ORIGIN.split(',') }));
   if (config.NODE_ENV !== 'test') app.use(pinoHttp({ logger }));
 

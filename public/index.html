@@ -358,14 +358,18 @@
         <h2>1. Numéro WhatsApp</h2>
         <ul id="numbers" class="list"></ul>
         <div id="fix-box" class="fix" hidden>
-          <p class="hint">L'abonnement aux messages n'est pas confirmé. Indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
+          <p class="hint">La connexion n'est pas terminée. Cliquez sur « Réessayer ». Si vous avez saisi vos identifiants à la main, indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
           <label>ID du portefeuille business (facultatif) <input id="fix-business" inputmode="numeric"></label>
           <button type="button" id="fix-retry">Réessayer</button>
           <button type="button" id="fix-diag" class="link">Diagnostic</button>
           <pre id="diag" class="diag" hidden></pre>
         </div>
+        <div id="es-box" hidden>
+          <p class="hint">Une fenêtre Facebook s'ouvre : connectez-vous, choisissez votre entreprise, puis votre numéro WhatsApp, et saisissez le code reçu par SMS. C'est tout.</p>
+          <button type="button" id="es-connect" class="wa-connect">Connecter WhatsApp</button>
+        </div>
         <details id="number-box">
-          <summary>Connecter un numéro</summary>
+          <summary>Option avancée : saisie manuelle (développeurs)</summary>
           <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
           <form id="number-form">
             <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
