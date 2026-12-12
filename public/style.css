@@ -341,3 +341,7 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 .convs .msg { max-width: 85%; padding: 6px 10px; border-radius: 10px; font-size: 14px; white-space: pre-line; background: #f1f3f5; }
 .convs .msg.out { align-self: flex-end; background: #dcf8c6; }
 .convs .msg small { display: block; color: var(--muted); font-size: 12px; }
+
+/* Vidéo de présentation (format vertical) */
+.video-player { max-width: 400px !important; background: #000; }
+.video-player video { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 85vh; max-height: 85svh; background: #000; }
