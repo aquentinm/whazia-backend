@@ -347,7 +347,10 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 .video-player video { display: block; width: 100%; aspect-ratio: 9 / 16; max-height: 85vh; max-height: 85svh; background: #000; }
 
 /* Bouton « Connecter WhatsApp » (Embedded Signup de Meta) */
-#es-box { margin: 8px 0 16px; }
+#wa-form, #code-form { margin: 8px 0 16px; }
+.phone-row { display: flex; gap: 8px; margin-top: 6px; }
+.phone-row select { flex: 0 0 auto; max-width: 48%; }
+.phone-row input { flex: 1 1 auto; min-width: 0; }
 button.wa-connect { font-size: 16px; padding: 14px 22px; border-radius: 10px; background: #25d366; color: #0b3d22; }
 button.wa-connect:hover { background: #1fbe5b; }
 

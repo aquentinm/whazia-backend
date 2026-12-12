@@ -149,7 +149,7 @@
           <li class="step">
             <span class="num">3</span>
             <h3>Connectez votre numéro WhatsApp</h3>
-            <p>Un clic sur « Connecter WhatsApp », un code reçu par SMS, et l'agent répond à vos clients sur ce numéro dédié.</p>
+            <p>Choisissez votre pays, saisissez votre numéro dédié et le code reçu par SMS : l'agent répond aussitôt à vos clients.</p>
           </li>
         </ol>
       </div>
@@ -229,7 +229,7 @@
           </details>
           <details>
             <summary>De quoi ai-je besoin pour commencer ?</summary>
-            <p>Des informations de votre boutique (produits, prix, livraison, paiement), écrites simplement, et d'un numéro WhatsApp dédié à l'agent, qui n'est pas utilisé dans l'application WhatsApp. La connexion se fait en un clic avec votre compte Facebook, sans aucun réglage technique.</p>
+            <p>Des informations de votre boutique (produits, prix, livraison, paiement), écrites simplement, et d'un numéro WhatsApp dédié à l'agent, qui n'est pas utilisé dans l'application WhatsApp. La connexion se fait avec un simple code reçu par SMS, sans aucun réglage technique.</p>
           </details>
           <details>
             <summary>Comment se passe le paiement ?</summary>
@@ -415,10 +415,57 @@
           <button type="button" id="fix-diag" class="link">Diagnostic</button>
           <pre id="diag" class="diag" hidden></pre>
         </div>
-        <div id="es-box" hidden>
-          <p class="hint">Une fenêtre Facebook s'ouvre : connectez-vous, choisissez votre entreprise, saisissez votre numéro dédié et le code reçu par SMS. C'est tout.</p>
-          <button type="button" id="es-connect" class="wa-connect">Connecter WhatsApp</button>
-        </div>
+        <form id="wa-form" class="wa-form">
+          <label>Numéro WhatsApp de l'agent
+            <span class="phone-row">
+              <select name="cc" aria-label="Pays et indicatif">
+              <option value="242" data-iso="CG" selected>🇨🇬 +242 Congo-Brazzaville</option>
+              <option value="243" data-iso="CD">🇨🇩 +243 RD Congo</option>
+              <option value="237" data-iso="CM">🇨🇲 +237 Cameroun</option>
+              <option value="241" data-iso="GA">🇬🇦 +241 Gabon</option>
+              <option value="236" data-iso="CF">🇨🇫 +236 Centrafrique</option>
+              <option value="235" data-iso="TD">🇹🇩 +235 Tchad</option>
+              <option value="240" data-iso="GQ">🇬🇶 +240 Guinée équatoriale</option>
+              <option value="244" data-iso="AO">🇦🇴 +244 Angola</option>
+              <option value="225" data-iso="CI">🇨🇮 +225 Côte d'Ivoire</option>
+              <option value="221" data-iso="SN">🇸🇳 +221 Sénégal</option>
+              <option value="229" data-iso="BJ">🇧🇯 +229 Bénin</option>
+              <option value="228" data-iso="TG">🇹🇬 +228 Togo</option>
+              <option value="226" data-iso="BF">🇧🇫 +226 Burkina Faso</option>
+              <option value="223" data-iso="ML">🇲🇱 +223 Mali</option>
+              <option value="227" data-iso="NE">🇳🇪 +227 Niger</option>
+              <option value="224" data-iso="GN">🇬🇳 +224 Guinée</option>
+              <option value="250" data-iso="RW">🇷🇼 +250 Rwanda</option>
+              <option value="257" data-iso="BI">🇧🇮 +257 Burundi</option>
+              <option value="261" data-iso="MG">🇲🇬 +261 Madagascar</option>
+              <option value="212" data-iso="MA">🇲🇦 +212 Maroc</option>
+              <option value="213" data-iso="DZ">🇩🇿 +213 Algérie</option>
+              <option value="216" data-iso="TN">🇹🇳 +216 Tunisie</option>
+              <option value="234" data-iso="NG">🇳🇬 +234 Nigeria</option>
+              <option value="233" data-iso="GH">🇬🇭 +233 Ghana</option>
+              <option value="27" data-iso="ZA">🇿🇦 +27 Afrique du Sud</option>
+              <option value="33" data-iso="FR">🇫🇷 +33 France</option>
+              <option value="32" data-iso="BE">🇧🇪 +32 Belgique</option>
+              <option value="41" data-iso="CH">🇨🇭 +41 Suisse</option>
+              <option value="1" data-iso="CA">🇨🇦 +1 Canada</option>
+              <option value="1" data-iso="US">🇺🇸 +1 États-Unis</option>
+              </select>
+              <input name="number" type="tel" inputmode="tel" autocomplete="tel-national" required placeholder="06 123 4567" aria-label="Numéro sans l'indicatif">
+            </span>
+          </label>
+          <button type="submit" class="wa-connect">Recevoir le code par SMS</button>
+        </form>
+        <form id="code-form" class="wa-form" hidden>
+          <p>Nous avons envoyé un code à 6 chiffres au <strong id="code-number"></strong>.</p>
+          <label>Code reçu par SMS <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="123456"></label>
+          <button type="submit" class="wa-connect">Valider</button>
+          <p class="hint">
+            Pas reçu ?
+            <button type="button" class="link" id="code-resend">Renvoyer le SMS</button>
+            <button type="button" class="link" id="code-call">Recevoir un appel</button>
+            <button type="button" class="link" id="code-change">Changer de numéro</button>
+          </p>
+        </form>
         <details id="number-box">
           <summary>Option avancée : saisie manuelle (développeurs)</summary>
           <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>

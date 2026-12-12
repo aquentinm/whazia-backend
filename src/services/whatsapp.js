@@ -147,6 +147,24 @@ async function registerNumber({ phoneNumberId, token, pin }) {
   return graph('POST', `${phoneNumberId}/register`, token, { messaging_product: 'whatsapp', pin });
 }
 
+// --- Numéros hébergés sur le WABA de Whazia (connexion par code SMS) ---
+// Ajoute un numéro au WABA ; verified_name = nom affiché aux clients (validé par Meta).
+async function addPhoneNumber({ wabaId, token, cc, number, verifiedName }) {
+  const data = await graph('POST', `${wabaId}/phone_numbers`, token, {
+    cc: String(cc), phone_number: String(number), verified_name: verifiedName,
+  });
+  return String(data.id);
+}
+
+// Envoie le code de vérification par SMS ou appel vocal.
+async function requestCode({ phoneNumberId, token, method = 'SMS', language = 'fr' }) {
+  return graph('POST', `${phoneNumberId}/request_code`, token, { code_method: method, language });
+}
+
+async function verifyCode({ phoneNumberId, token, code }) {
+  return graph('POST', `${phoneNumberId}/verify_code`, token, { code: String(code) });
+}
+
 // Retrouve le WABA d'un numéro en essayant plusieurs sources, et garde une
 // trace de chaque étape pour le diagnostic (aucun secret dans la trace).
 //  1. l'identifiant fourni par le marchand ;
@@ -242,5 +260,5 @@ function messageToText(msg) {
 
 module.exports = {
   verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
-  exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber,
+  exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber, addPhoneNumber, requestCode, verifyCode,
 };

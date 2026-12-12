@@ -8,10 +8,11 @@ const { HttpError } = require('../lib/http-error');
 const whatsapp = require('../services/whatsapp');
 const logger = require('../logger');
 const config = require('../config');
+const { hostAccount } = require('../services/host-account');
 
 const router = express.Router();
 const PUBLIC = `id, phone_number_id, waba_id, display_phone_number, webhook_subscribed, connected_via, created_at,
-  (connected_via <> 'embedded_signup' OR pin_encrypted IS NOT NULL) AS registered`;
+  (connected_via NOT IN ('embedded_signup', 'hosted') OR pin_encrypted IS NOT NULL) AS registered`;
 const digits = z.string().trim().regex(/^\d+$/, 'identifiant numérique attendu');
 
 router.get('/', async (req, res) => {
@@ -192,6 +193,116 @@ router.post('/embedded-signup', validate(signupSchema), async (req, res) => {
   });
   const warning = warnings.length ? `Numéro relié, mais ${warnings.join(' et ')}. Cliquez sur « Réessayer » ou contactez-nous.` : null;
   res.status(201).json({ ...row, warning });
+});
+
+// ---------- connexion par code SMS (numéro hébergé sur le WABA de Whazia) ----------
+// Le marchand choisit son pays, saisit son numéro, reçoit un code par SMS et le saisit.
+// Aucun compte Facebook ni identifiant technique de son côté.
+
+async function requireHost() {
+  const host = await hostAccount();
+  if (!host) throw new HttpError(400, "La connexion des numéros n'est pas encore activée. Contactez-nous, nous vous aidons.");
+  return host;
+}
+
+const metaMessage = (err) => err.meta?.error_user_msg || err.message;
+
+const hostedSchema = z.object({
+  cc: z.string().trim().regex(/^\d{1,4}$/, 'indicatif invalide'),
+  number: z.string().trim().regex(/^\d{4,14}$/, 'numéro invalide : chiffres uniquement, sans indicatif'),
+}).strict();
+
+router.post('/hosted', validate(hostedSchema), async (req, res) => {
+  const host = await requireHost();
+  const { cc, number } = req.body;
+  const full = `${cc}${number}`;
+  const display = `+${cc} ${number}`;
+
+  const { rows: same } = await db.query(
+    `SELECT merchant_id FROM whatsapp_numbers WHERE regexp_replace(COALESCE(display_phone_number, ''), '\\D', '', 'g') = $1`, [full],
+  );
+  if (same.some((r) => r.merchant_id !== req.merchantId)) throw new HttpError(409, 'Ce numéro est déjà connecté à un autre compte');
+
+  // Une seule connexion en attente par marchand : on oublie l'ancienne tentative.
+  await db.query(
+    `DELETE FROM whatsapp_numbers WHERE merchant_id = $1 AND connected_via = 'hosted' AND pin_encrypted IS NULL
+       AND regexp_replace(COALESCE(display_phone_number, ''), '\\D', '', 'g') <> $2`,
+    [req.merchantId, full],
+  );
+
+  const { rows: [merchant] } = await db.query('SELECT name FROM merchants WHERE id = $1', [req.merchantId]);
+  let phoneNumberId;
+  try {
+    phoneNumberId = await whatsapp.addPhoneNumber({
+      wabaId: host.wabaId, token: host.token, cc, number, verifiedName: merchant.name.slice(0, 100),
+    });
+  } catch (err) {
+    // Déjà ajouté (nouvel essai) : on le retrouve dans le WABA.
+    const existing = await whatsapp.listPhoneNumbers({ wabaId: host.wabaId, token: host.token }).catch(() => []);
+    const found = existing.find((n) => String(n.display_phone_number || '').replace(/\D/g, '') === full);
+    if (!found) {
+      logger.warn({ err: err.message, code: err.meta?.code }, 'ajout du numéro hébergé refusé');
+      throw new HttpError(400, `Meta a refusé ce numéro : ${metaMessage(err)}`);
+    }
+    phoneNumberId = String(found.id);
+  }
+  await assertFree(phoneNumberId, req.merchantId);
+
+  const row = await saveNumber(req.merchantId, {
+    phoneNumberId, wabaId: host.wabaId, display, token: host.token, subscribed: false, via: 'hosted',
+  });
+  let warning = null;
+  try {
+    await whatsapp.requestCode({ phoneNumberId, token: host.token, method: 'SMS' });
+  } catch (err) {
+    logger.warn({ phoneNumberId, err: err.message, code: err.meta?.code }, 'envoi du code refusé');
+    warning = `Le code n'a pas pu être envoyé : ${metaMessage(err)}. Réessayez dans quelques minutes ou demandez un appel.`;
+  }
+  res.status(201).json({ ...row, warning });
+});
+
+async function loadHosted(req) {
+  const n = await loadOwnNumber(req);
+  if (n.connected_via !== 'hosted') throw new HttpError(400, 'Ce numéro ne se valide pas par code');
+  return n;
+}
+
+const resendSchema = z.object({ method: z.enum(['SMS', 'VOICE']).default('SMS') }).strict();
+
+router.post('/:id/hosted/resend', validate(resendSchema), async (req, res) => {
+  const n = await loadHosted(req);
+  const host = await requireHost();
+  try {
+    await whatsapp.requestCode({ phoneNumberId: n.phone_number_id, token: host.token, method: req.body.method });
+  } catch (err) {
+    throw new HttpError(400, `Le code n'a pas pu être envoyé : ${metaMessage(err)}`);
+  }
+  res.json({ ok: true });
+});
+
+const verifySchema = z.object({ code: z.string().trim().regex(/^\d{4,8}$/, 'code à 6 chiffres attendu') }).strict();
+
+router.post('/:id/hosted/verify', validate(verifySchema), async (req, res) => {
+  const n = await loadHosted(req);
+  const host = await requireHost();
+  try {
+    await whatsapp.verifyCode({ phoneNumberId: n.phone_number_id, token: host.token, code: req.body.code });
+  } catch (err) {
+    throw new HttpError(400, `Code refusé : ${metaMessage(err)}`);
+  }
+  let pin;
+  try {
+    pin = await registerWithPin(n.phone_number_id, host.token);
+  } catch (err) {
+    throw new HttpError(400, `Code accepté, mais l'activation du numéro a échoué : ${metaMessage(err)}. Réessayez.`);
+  }
+  await whatsapp.subscribeApp({ wabaId: host.wabaId, token: host.token }).catch(() => {});
+  const { rows: [row] } = await db.query(
+    `UPDATE whatsapp_numbers SET pin_encrypted = $3, webhook_subscribed = true, waba_id = $4
+     WHERE id = $1 AND merchant_id = $2 RETURNING ${PUBLIC}`,
+    [n.id, req.merchantId, encrypt(pin), host.wabaId],
+  );
+  res.json({ ...row, warning: null });
 });
 
 const retrySchema = z.object({

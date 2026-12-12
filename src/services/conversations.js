@@ -2,6 +2,7 @@ const db = require('../db/pool');
 const config = require('../config');
 const logger = require('../logger');
 const { decrypt } = require('../lib/crypto');
+const { hostAccount } = require('./host-account');
 const whatsapp = require('./whatsapp');
 const agentService = require('./agent');
 const billing = require('./billing');
@@ -34,7 +35,9 @@ function matchKeyword(text, keywords) {
 async function getNumberWithToken(numberId) {
   const { rows } = await db.query('SELECT * FROM whatsapp_numbers WHERE id = $1', [numberId]);
   if (!rows[0]) return null;
-  return { ...rows[0], token: decrypt(rows[0].access_token_encrypted) };
+  // Numéro hébergé sur le WABA de Whazia : toujours le token actuel de Whazia.
+  const host = rows[0].connected_via === 'hosted' ? await hostAccount().catch(() => null) : null;
+  return { ...rows[0], token: host?.token ?? decrypt(rows[0].access_token_encrypted) };
 }
 
 async function storeOutgoing({ conversation, sender, text, waMessageId }) {
