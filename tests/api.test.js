@@ -314,3 +314,35 @@ describe('connexion par code SMS (numéro hébergé sur le WABA de Whazia)', () 
   });
 });
 
+
+describe('token du numéro de Whazia', () => {
+  const config = require('../src/config');
+  afterEach(() => { delete config.HOST_WABA_ID; delete config.HOST_ACCESS_TOKEN; });
+
+  test('un numéro du WABA hôte utilise HOST_ACCESS_TOKEN, pas le token stocké (expiré)', async () => {
+    const { getNumberWithToken } = require('../src/services/conversations');
+    const a = await registerMerchant('Whazia');
+    const meta = mockMeta({ wabas: { 222: ['111'] } });
+    const n = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', waba_id: '222', access_token: 'EAAG_token_temporaire_expire' });
+    meta.restore();
+    expect((await getNumberWithToken(n.body.id)).token).toBe('EAAG_token_temporaire_expire');
+    config.HOST_WABA_ID = '222';
+    config.HOST_ACCESS_TOKEN = 'EAAG_token_permanent';
+    expect((await getNumberWithToken(n.body.id)).token).toBe('EAAG_token_permanent');
+  });
+});
+
+test('le numéro de Whazia (SALES_WHATSAPP_NUMBERS) utilise HOST_ACCESS_TOKEN même sur un autre WABA', async () => {
+  const config = require('../src/config');
+  const { getNumberWithToken } = require('../src/services/conversations');
+  const a = await registerMerchant('Whazia');
+  const meta = mockMeta({ wabas: { 333: ['111'] } });
+  const n = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+    .send({ phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_temporaire_expire' });
+  meta.restore();
+  Object.assign(config, { HOST_WABA_ID: '222', HOST_ACCESS_TOKEN: 'EAAG_token_permanent', SALES_WHATSAPP_NUMBERS: '111' });
+  const token = (await getNumberWithToken(n.body.id)).token;
+  delete config.HOST_WABA_ID; delete config.HOST_ACCESS_TOKEN; delete config.SALES_WHATSAPP_NUMBERS;
+  expect(token).toBe('EAAG_token_permanent');
+});
