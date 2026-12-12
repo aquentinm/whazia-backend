@@ -119,7 +119,7 @@
     const body = formData(f);
     if (!body.sector) delete body.sector;
     await signedIn(await api('POST', '/auth/register', body));
-    toast('Compte créé. Connectez maintenant votre numéro WhatsApp.');
+    toast('Compte créé. Décrivez maintenant votre boutique à votre agent (étape 1).');
   });
   $('#logout').addEventListener('click', logout);
 
@@ -137,11 +137,92 @@
         : `Enregistré, abonnement aux messages non confirmé · ID ${n.phone_number_id}`,
       async () => { await api('DELETE', `/whatsapp-numbers/${n.id}`); await loadNumbers(); },
     ));
-    $('#number-box').open = numbers.length === 0;
-    const pending = numbers.find((n) => !n.webhook_subscribed);
+    // Avec le bouton « Connecter WhatsApp », la saisie manuelle reste repliée.
+    $('#number-box').open = numbers.length === 0 && !esConfig?.enabled;
+    $('#es-box').hidden = !esConfig?.enabled || numbers.length > 0;
+    const pending = numbers.find((n) => !n.webhook_subscribed || n.registered === false);
     $('#fix-box').hidden = !pending;
     $('#fix-box').dataset.id = pending ? pending.id : '';
   }
+
+  // ---------- connexion WhatsApp en un clic (Embedded Signup de Meta) ----------
+  let esConfig = null;
+  let esSession = null;
+  let sdkReady = null;
+
+  function loadFacebookSdk() {
+    if (sdkReady) return sdkReady;
+    sdkReady = new Promise((resolve, reject) => {
+      window.fbAsyncInit = () => {
+        window.FB.init({ appId: esConfig.app_id, autoLogAppEvents: true, xfbml: false, version: esConfig.api_version });
+        resolve();
+      };
+      const s = document.createElement('script');
+      s.src = 'https://connect.facebook.net/fr_FR/sdk.js';
+      s.async = true;
+      s.defer = true;
+      s.crossOrigin = 'anonymous';
+      s.onerror = () => { sdkReady = null; reject(new Error('Impossible de charger Facebook. Vérifiez votre connexion et réessayez.')); };
+      document.head.appendChild(s);
+    });
+    return sdkReady;
+  }
+
+  // La fenêtre Meta envoie le WABA et le numéro choisis par message.
+  window.addEventListener('message', (e) => {
+    let host;
+    try { host = new URL(e.origin).hostname; } catch { return; }
+    if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;
+    let data;
+    try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (data?.type !== 'WA_EMBEDDED_SIGNUP') return;
+    esSession = data;
+    if (data.event === 'CANCEL' && data.data?.error_message) toast(`Meta : ${data.data.error_message}`, true);
+  });
+
+  async function loadSignupConfig() {
+    try { esConfig = await api('GET', '/whatsapp-numbers/signup-config'); } catch { esConfig = null; }
+    if (esConfig?.enabled) loadFacebookSdk().catch(() => {});
+  }
+
+  async function finishSignup(code) {
+    // Le message de la fenêtre Meta peut arriver juste après le code : on l'attend un peu.
+    for (let i = 0; i < 20 && !esSession?.event?.startsWith('FINISH'); i++) await new Promise((r) => setTimeout(r, 100));
+    const info = esSession?.event?.startsWith('FINISH') ? esSession.data || {} : {};
+    const body = { code, event: esSession?.event };
+    for (const k of ['phone_number_id', 'waba_id', 'business_id']) if (info[k]) body[k] = String(info[k]);
+    if (!body.event) delete body.event;
+    const res = await api('POST', '/whatsapp-numbers/embedded-signup', body);
+    await loadNumbers();
+    if (res.warning) toast(res.warning, true);
+    else toast('WhatsApp connecté. Votre agent répond désormais à vos clients.');
+  }
+
+  $('#es-connect').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await loadFacebookSdk();
+    } catch (err) { toast(err.message, true); btn.disabled = false; return; }
+    esSession = null;
+    // Le rappel de FB.login ne doit pas être une fonction async.
+    window.FB.login((response) => {
+      const code = response?.authResponse?.code;
+      if (!code) {
+        btn.disabled = false;
+        toast('Connexion annulée. Cliquez à nouveau sur « Connecter WhatsApp » pour reprendre.', true);
+        return;
+      }
+      finishSignup(code)
+        .catch((err) => toast(err.message, true))
+        .finally(() => { btn.disabled = false; });
+    }, {
+      config_id: esConfig.config_id,
+      response_type: 'code',
+      override_default_response_type: true,
+      extras: { setup: {} },
+    });
+  });
 
   async function withButton(btn, fn) {
     btn.disabled = true;
@@ -389,6 +470,7 @@
     $('#who').textContent = me.name;
     setView(true);
     window.scrollTo(0, 0);
+    await loadSignupConfig();
     await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts(), loadConversations()]);
   }
 

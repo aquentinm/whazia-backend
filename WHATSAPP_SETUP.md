@@ -121,3 +121,28 @@ META_API_VERSION=v23.0
 | Error 100 | Token expiré | Régénérer le token d'accès |
 | 200 mais pas de réponse | Agent désactivé, conversation en mode humain, ou numéro non connecté | `GET /api/v1/agent` et `GET /api/v1/conversations` |
 | 401 sur POST /webhook | META_APP_SECRET incorrect | Copier l'App Secret de l'app Meta |
+
+
+## CONNEXION EN UN CLIC DES MARCHANDS (Embedded Signup)
+
+Le bouton « Connecter WhatsApp » de l'espace marchand ouvre la fenêtre officielle
+de Meta : le marchand se connecte à Facebook, choisit son entreprise et son numéro,
+valide le code SMS. Whazia échange ensuite le code reçu contre un token, abonne
+l'app au WABA et enregistre le numéro (PIN aléatoire, chiffré en base). Aucune
+saisie d'identifiant. La saisie manuelle reste disponible en « Option avancée ».
+
+Côté Meta (app Whazia) :
+1. Facebook Login for Business → Configurations → Créer, à partir du modèle
+   « WhatsApp Embedded Signup Configuration With 60 Expiration Token »
+   (produits : WhatsApp Cloud API). Copier l'ID de configuration.
+2. Facebook Login for Business → Paramètres : activer Client OAuth login,
+   Web OAuth login, Enforce HTTPS, Embedded Browser OAuth Login, JavaScript SDK
+   login ; ajouter le domaine de Whazia dans « Allowed domains » et
+   « Valid OAuth redirect URIs ».
+3. Webhooks WhatsApp : abonner aussi le champ « account_update ».
+4. Railway : META_ES_CONFIG_ID = l'ID de configuration (META_APP_ID déjà défini).
+
+Tant que l'app n'est pas validée (Tech Provider : vérification d'entreprise,
+examen de l'app avec accès avancé à whatsapp_business_management et
+whatsapp_business_messaging), seuls les comptes ayant un rôle sur l'app
+peuvent utiliser le bouton.

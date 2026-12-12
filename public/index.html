@@ -143,13 +143,13 @@
           </li>
           <li class="step">
             <span class="num">2</span>
-            <h3>Connectez votre numéro WhatsApp</h3>
-            <p>Reliez votre numéro WhatsApp Business depuis votre espace. Les instructions sont affichées à chaque étape.</p>
+            <h3>Présentez votre boutique à l'agent</h3>
+            <p>Décrivez simplement votre activité, vos produits et services, livraison, horaires, moyens de paiement. L'agent apprend tout cela.</p>
           </li>
           <li class="step">
             <span class="num">3</span>
-            <h3>Ajoutez vos produits et activez l'agent</h3>
-            <p>Catalogue, prix, livraison, horaires, moyens de paiement. Activez l'agent : il répond dès le message suivant.</p>
+            <h3>Connectez votre numéro WhatsApp</h3>
+            <p>Un clic sur « Connecter WhatsApp », un code reçu par SMS, et l'agent répond à vos clients sur ce numéro dédié.</p>
           </li>
         </ol>
       </div>
@@ -229,7 +229,7 @@
           </details>
           <details>
             <summary>De quoi ai-je besoin pour commencer ?</summary>
-            <p>D'un numéro WhatsApp Business relié à la plateforme WhatsApp de Meta, et des informations de votre boutique : produits, prix, livraison, paiement. Votre espace vous indique où trouver chaque élément.</p>
+            <p>Des informations de votre boutique (produits, prix, livraison, paiement), écrites simplement, et d'un numéro WhatsApp dédié à l'agent, qui n'est pas utilisé dans l'application WhatsApp. La connexion se fait en un clic avec votre compte Facebook, sans aucun réglage technique.</p>
           </details>
           <details>
             <summary>Comment se passe le paiement ?</summary>
@@ -355,36 +355,14 @@
       </section>
 
       <section class="card">
-        <h2>1. Numéro WhatsApp</h2>
-        <ul id="numbers" class="list"></ul>
-        <div id="fix-box" class="fix" hidden>
-          <p class="hint">L'abonnement aux messages n'est pas confirmé. Indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
-          <label>ID du portefeuille business (facultatif) <input id="fix-business" inputmode="numeric"></label>
-          <button type="button" id="fix-retry">Réessayer</button>
-          <button type="button" id="fix-diag" class="link">Diagnostic</button>
-          <pre id="diag" class="diag" hidden></pre>
-        </div>
-        <details id="number-box">
-          <summary>Connecter un numéro</summary>
-          <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
-          <form id="number-form">
-            <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
-            <label>Identifiant du compte WhatsApp Business (WABA ID) — facultatif, retrouvé automatiquement <input name="waba_id" inputmode="numeric"></label>
-            <label>ID du portefeuille business — facultatif <input name="business_id" inputmode="numeric"></label>
-            <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
-            <button type="submit">Connecter</button>
-          </form>
-        </details>
-      </section>
-
-      <section class="card">
-        <h2>2. Votre agent</h2>
+        <h2>1. Votre agent</h2>
+        <p class="hint">Commencez ici : présentez votre activité à votre agent en quelques phrases, puis complétez les étapes 2 et 3. Il saura alors répondre à vos clients.</p>
         <form id="agent-form">
           <label class="switch"><input type="checkbox" name="enabled"> L'agent répond automatiquement</label>
           <label>Prénom de l'agent <input name="name" required maxlength="60"></label>
           <label>Ton <input name="tone" maxlength="200" placeholder="chaleureux et professionnel"></label>
-          <label>Consignes
-            <textarea name="instructions" rows="5" maxlength="8000" placeholder="Ex. : Toujours proposer la livraison. Ne jamais accorder de remise. Paiement par Mobile Money uniquement."></textarea>
+          <label>Votre activité et vos consignes
+            <textarea name="instructions" rows="6" maxlength="8000" placeholder="Ex. : Nous vendons des pagnes et des robes en wax à Brazzaville (marché Total). Toujours proposer la livraison. Ne jamais accorder de remise. Paiement par Mobile Money uniquement."></textarea>
           </label>
           <label>Mots qui transfèrent le client à un humain (séparés par des virgules)
             <input name="escalation_keywords">
@@ -395,8 +373,8 @@
       </section>
 
       <section class="card">
-        <h2>3. Questions fréquentes et infos boutique</h2>
-        <p class="hint">Livraison, retours, horaires, moyens de paiement… L'agent ne répond qu'avec ces informations.</p>
+        <h2>2. Votre boutique : ce que l'agent doit savoir</h2>
+        <p class="hint">Écrivez simplement, comme à un nouveau vendeur : présentation de la boutique, adresse, horaires, livraison, paiement, retours… L'agent ne répond qu'avec ces informations.</p>
         <ul id="faq" class="list"></ul>
         <form id="faq-form">
           <label>Sujet <input name="title" required maxlength="200" placeholder="Livraison"></label>
@@ -406,7 +384,7 @@
       </section>
 
       <section class="card">
-        <h2>4. Catalogue</h2>
+        <h2>3. Vos produits et services</h2>
         <ul id="products" class="list"></ul>
         <form id="product-form" class="grid">
           <label class="wide">Produit <input name="name" required maxlength="200"></label>
@@ -419,7 +397,35 @@
       </section>
 
       <section class="card">
-        <h2>5. Conversations WhatsApp</h2>
+        <h2>4. Connectez votre numéro WhatsApp</h2>
+        <p class="hint">Dernière étape, quand votre agent est prêt. Utilisez un <strong>numéro dédié</strong> à l'agent : un numéro qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient). Il doit pouvoir recevoir un SMS ou un appel pour le code de validation.</p>
+        <ul id="numbers" class="list"></ul>
+        <div id="fix-box" class="fix" hidden>
+          <p class="hint">La connexion n'est pas terminée. Cliquez sur « Réessayer ». Si vous avez saisi vos identifiants à la main, indiquez si besoin l'ID de votre portefeuille business (Paramètres de l'entreprise → Infos sur l'entreprise), puis réessayez.</p>
+          <label>ID du portefeuille business (facultatif) <input id="fix-business" inputmode="numeric"></label>
+          <button type="button" id="fix-retry">Réessayer</button>
+          <button type="button" id="fix-diag" class="link">Diagnostic</button>
+          <pre id="diag" class="diag" hidden></pre>
+        </div>
+        <div id="es-box" hidden>
+          <p class="hint">Une fenêtre Facebook s'ouvre : connectez-vous, choisissez votre entreprise, saisissez votre numéro dédié et le code reçu par SMS. C'est tout.</p>
+          <button type="button" id="es-connect" class="wa-connect">Connecter WhatsApp</button>
+        </div>
+        <details id="number-box">
+          <summary>Option avancée : saisie manuelle (développeurs)</summary>
+          <p class="hint">Ces valeurs se trouvent dans votre app Meta, rubrique WhatsApp → Configuration de l'API.</p>
+          <form id="number-form">
+            <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" required></label>
+            <label>Identifiant du compte WhatsApp Business (WABA ID) — facultatif, retrouvé automatiquement <input name="waba_id" inputmode="numeric"></label>
+            <label>ID du portefeuille business — facultatif <input name="business_id" inputmode="numeric"></label>
+            <label>Token d'accès permanent <textarea name="access_token" rows="3" required></textarea></label>
+            <button type="submit">Connecter</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Conversations WhatsApp</h2>
         <p class="hint">Les messages de vos clients et les réponses de l'agent. Cliquez sur une conversation pour la lire.</p>
         <ul id="conversations" class="list convs"></ul>
         <button type="button" id="conv-refresh">Actualiser</button>

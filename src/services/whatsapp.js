@@ -108,6 +108,45 @@ async function subscribeApp({ wabaId, token }) {
   return graph('POST', `${wabaId}/subscribed_apps`, token);
 }
 
+// Embedded Signup : échange le code (valable 30 s) contre le token business
+// du client. Appel serveur uniquement : il utilise le secret de l'app.
+async function exchangeCode(code) {
+  if (!config.META_APP_ID) throw new HttpError(400, 'META_APP_ID manquant : connexion WhatsApp indisponible');
+  const qs = new URLSearchParams({ client_id: config.META_APP_ID, client_secret: config.META_APP_SECRET, code });
+  const res = await fetch(graphUrl(`oauth/access_token?${qs}`), { signal: AbortSignal.timeout(15000) });
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = { access_token: text.trim() }; }
+  if (!res.ok || !data.access_token) {
+    throw new HttpError(400, `Meta a refusé la connexion : ${data?.error?.message || `erreur ${res.status}`}. Recommencez.`);
+  }
+  return data.access_token;
+}
+
+// WABA partagés avec ce token (debug_token, jeton d'app). Sert de secours si la
+// fenêtre d'inscription n'a pas transmis le WABA.
+async function wabaIdsFromToken(token) {
+  const appToken = `${config.META_APP_ID}|${config.META_APP_SECRET}`;
+  const info = await graph('GET', `debug_token?input_token=${encodeURIComponent(token)}`, appToken);
+  const ids = [];
+  for (const sc of info?.data?.granular_scopes ?? []) {
+    if (!sc.scope.startsWith('whatsapp_business')) continue;
+    for (const id of sc.target_ids ?? []) if (!ids.includes(String(id))) ids.push(String(id));
+  }
+  return ids;
+}
+
+// Numéros d'un WABA (id, numéro affiché, statut).
+async function listPhoneNumbers({ wabaId, token }) {
+  const data = await graph('GET', `${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`, token);
+  return data.data ?? [];
+}
+
+// Enregistre le numéro sur la Cloud API avec un PIN de vérification en deux étapes.
+async function registerNumber({ phoneNumberId, token, pin }) {
+  return graph('POST', `${phoneNumberId}/register`, token, { messaging_product: 'whatsapp', pin });
+}
+
 // Retrouve le WABA d'un numéro en essayant plusieurs sources, et garde une
 // trace de chaque étape pour le diagnostic (aucun secret dans la trace).
 //  1. l'identifiant fourni par le marchand ;
@@ -203,4 +242,5 @@ function messageToText(msg) {
 
 module.exports = {
   verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText,
+  exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber,
 };
