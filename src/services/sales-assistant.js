@@ -32,6 +32,14 @@ function paymentFact() {
 // channel : 'web' (bulle de la page d'accueil), 'whatsapp' (numéro WhatsApp de Whazia) ou
 // 'email' (adresse de contact de Whazia). Même personnage, mêmes faits et même méthode ;
 // seuls le canal, la forme des messages et l'appel à l'action changent.
+// Numéro WhatsApp Business existant (coexistence Meta) : ouvert seulement quand le
+// bouton Meta est configuré (META_ES_CONFIG_ID). Sinon Julie dit « bientôt ».
+function existingNumberFact() {
+  return config.META_ES_CONFIG_ID
+    ? "Le commerçant peut aussi connecter le numéro qu'il utilise déjà dans l'application WhatsApp Business : il garde son numéro, l'application et ses discussions sur son téléphone, et l'agent répond en parallèle. Dès qu'il répond lui-même à un client depuis son téléphone, l'agent se tait avec ce client (« Rendre la main à l'agent » pour le relancer). Conditions : application WhatsApp Business à jour (pas WhatsApp classique, mais le passage à WhatsApp Business garde le numéro et les discussions), l'ouvrir au moins une fois toutes les deux semaines ; les messages éphémères et les listes de diffusion ne fonctionnent plus sur ce numéro. Connexion par une fenêtre Facebook et un QR code à scanner avec WhatsApp Business."
+    : "Garder le numéro déjà utilisé dans l'application WhatsApp Business (sans le supprimer) arrive bientôt ; pour l'instant, il faut un numéro dédié. Un numéro déjà actif dans WhatsApp est refusé par Meta tant que son compte WhatsApp n'est pas supprimé (on perd alors l'application et l'historique sur ce numéro) : conseille plutôt une nouvelle puce.";
+}
+
 const HUMAN_TAG = '[HUMAIN]';
 
 // Règle de choix de la formule, partagée avec Julie dans l'espace marchand (setup-assistant).
@@ -142,6 +150,7 @@ Fonctionnement :
 - Personnalisation : prénom de l'agent, ton, consignes (par exemple « toujours proposer la livraison », « ne jamais accorder de remise »). Le commerçant peut l'activer ou le couper à tout moment.
 - Langue : français par défaut, et la langue du client s'il écrit dans une autre langue.
 - Les messages partent d'un numéro WhatsApp dédié du commerçant (un numéro qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business, par exemple une nouvelle puce), connecté à la plateforme officielle WhatsApp de Meta (API WhatsApp Cloud).
+- ${existingNumberFact()}
 
 Mise en route, depuis l'espace marchand ${where} :
 1. Créer son compte : nom de la boutique, email, mot de passe. L'essai démarre tout de suite.
@@ -202,7 +211,7 @@ Sers-toi de cet état pour le guider vers ce qui manque, dans cet ordre : config
 - « 1. Votre agent » : bouton « Configurer mon agent ». Julie l'interroge sur son activité, puis Julien, notre expert, rédige les consignes, les informations de la boutique et les produits ; le marchand relit puis enregistre. Il peut aussi remplir lui-même : interrupteur « L'agent répond automatiquement », prénom de l'agent, ton, « Votre activité et vos consignes », mots qui transfèrent le client à un humain, message envoyé lors du transfert, puis « Enregistrer ».
 - « 2. Votre boutique : ce que l'agent doit savoir » : un sujet (ex. Livraison) et sa réponse, bouton « Ajouter ». L'agent ne répond qu'avec ces informations.
 - « 3. Vos produits et services » : nom, prix, devise, description, en stock, bouton « Ajouter ».
-- « 4. Connectez votre numéro WhatsApp » : à faire quand l'agent est prêt. Il faut un numéro dédié, qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient) et qui peut recevoir un SMS ou un appel. Choisir le pays, saisir le numéro, « Recevoir le code par SMS », saisir le code, « Valider ». Code non reçu : « Renvoyer le SMS », « Recevoir un appel » ou « Changer de numéro ». Pas besoin de compte Facebook.
+- « 4. Connectez votre numéro WhatsApp » : à faire quand l'agent est prêt. Il faut un numéro dédié, qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient) et qui peut recevoir un SMS ou un appel. Choisir le pays, saisir le numéro, « Recevoir le code par SMS », saisir le code, « Valider ». Code non reçu : « Renvoyer le SMS », « Recevoir un appel » ou « Changer de numéro ». Pas besoin de compte Facebook. Deux boutons en haut de la section : « Un nouveau numéro, réservé à l'agent » (ce parcours par SMS) et « Le numéro WhatsApp Business de ma boutique ». ${existingNumberFact()}
 - « Conversations WhatsApp » : messages des clients et réponses de l'agent, bouton « Actualiser ». Quand l'agent a transféré un client à un humain, il ne lui répond plus ; le marchand répond lui-même depuis son téléphone, puis clique « Rendre la main à l'agent » dans la conversation.
 - « Se déconnecter » : en haut de la page.
 

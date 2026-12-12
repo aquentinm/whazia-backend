@@ -262,6 +262,37 @@ async function handleIncomingMessage({ phoneNumberId, contact, msg }) {
   });
 }
 
+// Coexistence : le marchand a répondu depuis l'application WhatsApp Business de son
+// téléphone (webhook smb_message_echoes). Le message est ajouté à la conversation et
+// l'agent se tait pour ce client, comme après une réponse depuis le tableau de bord.
+async function handleEcho({ phoneNumberId, echo }) {
+  const customerWaId = echo.to;
+  if (!customerWaId) return;
+  const { rows: [numberRow] } = await db.query(
+    'SELECT id, merchant_id FROM whatsapp_numbers WHERE phone_number_id = $1', [phoneNumberId],
+  );
+  if (!numberRow) return;
+  await withConversationLock(`${numberRow.id}:${customerWaId}`, async () => {
+    const { rows: [conversation] } = await db.query(
+      `INSERT INTO conversations (merchant_id, whatsapp_number_id, customer_wa_id)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (whatsapp_number_id, customer_wa_id) DO UPDATE SET last_message_at = now()
+       RETURNING *`,
+      [numberRow.merchant_id, numberRow.id, customerWaId],
+    );
+    const { rows: [stored] } = await db.query(
+      `INSERT INTO messages (conversation_id, merchant_id, sender, type, body, wa_message_id, delivery_status)
+       VALUES ($1,$2,'human',$3,$4,$5,'sent')
+       ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
+      [conversation.id, conversation.merchant_id, echo.type || 'text', whatsapp.messageToText(echo), echo.id ?? null],
+    );
+    if (!stored) return;
+    if (conversation.status !== 'human') {
+      await setStatus(conversation.id, conversation.merchant_id, 'human', 'réponse depuis le téléphone');
+    }
+  });
+}
+
 async function handleStatus(status) {
   await db.query(
     'UPDATE messages SET delivery_status = $2 WHERE wa_message_id = $1 AND sender <> \'customer\'',
@@ -274,9 +305,16 @@ async function processWebhook(payload) {
   if (payload?.object !== 'whatsapp_business_account') return;
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
-      if (change.field !== 'messages') continue;
       const value = change.value ?? {};
       const phoneNumberId = value.metadata?.phone_number_id;
+      if (change.field === 'smb_message_echoes') {
+        for (const echo of value.message_echoes ?? []) {
+          await handleEcho({ phoneNumberId, echo })
+            .catch((err) => logger.error({ err, msgId: echo.id }, 'écho WhatsApp Business non traité'));
+        }
+        continue;
+      }
+      if (change.field !== 'messages') continue;
       for (const status of value.statuses ?? []) {
         await handleStatus(status).catch((err) => logger.error({ err }, 'statut non traité'));
       }

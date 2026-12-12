@@ -348,6 +348,11 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 
 /* Bouton « Connecter WhatsApp » (Embedded Signup de Meta) */
 #wa-form, #code-form { margin: 8px 0 16px; }
+.wa-choice { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.wa-choice button { flex: 1 1 220px; background: #fff; color: inherit; border: 2px solid #d5dbe0; border-radius: 10px; padding: 12px; font-weight: 600; }
+.wa-choice button[aria-selected="true"] { border-color: #128c4a; background: #eaf7ef; color: #0b3d22; }
+.coex-notes { padding-left: 18px; }
+.coex-notes li { margin-bottom: 4px; }
 .phone-row { display: flex; gap: 8px; margin-top: 6px; }
 .phone-row select { flex: 0 0 auto; max-width: 48%; }
 .phone-row input { flex: 1 1 auto; min-width: 0; }

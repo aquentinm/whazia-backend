@@ -141,9 +141,114 @@
     ));
     const waiting = numbers.find((n) => n.connected_via === 'hosted' && !n.registered);
     const active = numbers.some((n) => n.registered && n.webhook_subscribed);
+    numbersActive = active;
     showCodeStep(waiting || null);
     if (active) { $('#wa-form').hidden = true; $('#code-form').hidden = true; }
+    applyWaMode();
   }
+
+  // ---------- section 4 : choix du numéro (nouveau ou WhatsApp Business existant) ----------
+  let waMode = 'new';
+  let numbersActive = false;
+
+  function applyWaMode() {
+    const done = numbersActive;
+    const existing = waMode === 'existing';
+    $('#wa-choice').hidden = done;
+    for (const b of document.querySelectorAll('#wa-choice button')) b.setAttribute('aria-selected', String(b.dataset.mode === waMode));
+    $('#coex-box').hidden = done || !existing;
+    $('#new-hint').hidden = done || existing;
+    if (existing) { $('#wa-form').hidden = true; $('#code-form').hidden = true; }
+    else if (!done) showCodeStep(pendingHosted);
+    const on = Boolean(esConfig?.enabled);
+    $('#coex-connect').hidden = !on;
+    $('#coex-steps').hidden = !on;
+    $('#coex-soon').hidden = on;
+  }
+
+  for (const b of document.querySelectorAll('#wa-choice button')) {
+    b.addEventListener('click', () => { waMode = b.dataset.mode; applyWaMode(); });
+  }
+
+  // Connexion par la fenêtre officielle de Meta (Embedded Signup), en mode
+  // « coexistence » : le marchand garde l'application WhatsApp Business.
+  let esConfig = null;
+  let esSession = null;
+  let sdkReady = null;
+
+  function loadFacebookSdk() {
+    if (sdkReady) return sdkReady;
+    sdkReady = new Promise((resolve, reject) => {
+      window.fbAsyncInit = () => {
+        window.FB.init({ appId: esConfig.app_id, autoLogAppEvents: true, xfbml: false, version: esConfig.api_version });
+        resolve();
+      };
+      const sc = document.createElement('script');
+      sc.src = 'https://connect.facebook.net/fr_FR/sdk.js';
+      sc.async = true;
+      sc.defer = true;
+      sc.crossOrigin = 'anonymous';
+      sc.onerror = () => { sdkReady = null; reject(new Error('Impossible de charger Facebook. Vérifiez votre connexion et réessayez.')); };
+      document.head.appendChild(sc);
+    });
+    return sdkReady;
+  }
+
+  // La fenêtre Meta envoie le compte et le numéro choisis par message.
+  window.addEventListener('message', (e) => {
+    let host;
+    try { host = new URL(e.origin).hostname; } catch { return; }
+    if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;
+    let data;
+    try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (data?.type !== 'WA_EMBEDDED_SIGNUP') return;
+    esSession = data;
+    if (data.event === 'CANCEL' && data.data?.error_message) toast(`Meta : ${data.data.error_message}`, true);
+  });
+
+  async function loadSignupConfig() {
+    try { esConfig = await api('GET', '/whatsapp-numbers/signup-config'); } catch { esConfig = null; }
+    applyWaMode();
+  }
+
+  async function finishSignup(code) {
+    // Le message de la fenêtre Meta peut arriver juste après le code : on l'attend un peu.
+    for (let i = 0; i < 20 && !esSession?.event?.startsWith('FINISH'); i++) await new Promise((r) => setTimeout(r, 100));
+    const info = esSession?.event?.startsWith('FINISH') ? esSession.data || {} : {};
+    const body = { code, event: esSession?.event };
+    for (const k of ['phone_number_id', 'waba_id', 'business_id']) if (info[k]) body[k] = String(info[k]);
+    if (!body.event) delete body.event;
+    const res = await api('POST', '/whatsapp-numbers/embedded-signup', body);
+    await loadNumbers();
+    if (res.warning) toast(res.warning, true);
+    else toast('WhatsApp Business connecté. Votre agent répond désormais à vos clients, et vous gardez votre application.');
+  }
+
+  $('#coex-connect').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await loadFacebookSdk();
+    } catch (err) { toast(err.message, true); btn.disabled = false; return; }
+    esSession = null;
+    // Le rappel de FB.login ne doit pas être une fonction async.
+    window.FB.login((response) => {
+      const code = response?.authResponse?.code;
+      if (!code) {
+        btn.disabled = false;
+        toast('Connexion annulée. Cliquez à nouveau sur « Connecter mon WhatsApp Business » pour reprendre.', true);
+        return;
+      }
+      finishSignup(code)
+        .catch((err) => toast(err.message, true))
+        .finally(() => { btn.disabled = false; });
+    }, {
+      config_id: esConfig.config_id,
+      response_type: 'code',
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
+    });
+  });
 
   // ---------- section 4 : numéro + code SMS ----------
   let pendingHosted = null;
@@ -420,6 +525,7 @@
     $('#who').textContent = me.name;
     setView(true);
     window.scrollTo(0, 0);
+    loadSignupConfig();
     await Promise.all([loadBilling(), loadNumbers(), loadAgent(), loadFaq(), loadProducts(), loadConversations()]);
   }
 
