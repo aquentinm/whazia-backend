@@ -147,6 +147,35 @@ describe('agent IA', () => {
   });
 });
 
+describe('coexistence WhatsApp Business', () => {
+  const echoPayload = ({ to = '243810000001', text = 'Je vous réponds moi-même', id = 'wamid.echo1' } = {}) => ({
+    object: 'whatsapp_business_account',
+    entry: [{ id: 'waba', changes: [{ field: 'smb_message_echoes', value: {
+      messaging_product: 'whatsapp',
+      metadata: { phone_number_id: '111', display_phone_number: '243900000000' },
+      message_echoes: [{ from: '243900000000', to, id, timestamp: '1', type: 'text', text: { body: text } }],
+    } }] }],
+  });
+
+  test("une réponse du marchand depuis son téléphone est enregistrée et l'agent se tait", async () => {
+    const reqs = fakeClaude(textReply('Bonjour !'));
+    await processWebhook(inboundPayload({ text: 'Bonjour' }));
+    expect(reqs).toHaveLength(1);
+
+    await processWebhook(echoPayload());
+    await processWebhook(echoPayload()); // renvoi : pas de doublon
+    let [conv] = await conversations();
+    expect(conv).toMatchObject({ status: 'human', escalation_reason: 'réponse depuis le téléphone' });
+    const { messages: msgs } = (await request(app).get(`/api/v1/conversations/${conv.id}`).set(merchant.auth)).body;
+    expect(msgs.filter((m) => m.sender === 'human').map((m) => m.body)).toEqual(['Je vous réponds moi-même']);
+
+    await processWebhook(inboundPayload({ text: 'Merci' }));
+    expect(reqs).toHaveLength(1);
+    [conv] = await conversations();
+    expect(conv.last_message).toBe('Merci');
+  });
+});
+
 describe('escalade vers un humain', () => {
   test('mot-clé : transfert sans appeler Claude, puis IA silencieuse', async () => {
     const reqs = fakeClaude();

@@ -381,8 +381,24 @@
 
       <section class="card">
         <h2>4. Connectez votre numéro WhatsApp</h2>
-        <p class="hint">Dernière étape, quand votre agent est prêt. Utilisez un <strong>numéro dédié</strong> à l'agent : un numéro qui n'est pas utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient). Il doit pouvoir recevoir un SMS ou un appel pour le code de validation.</p>
+        <p class="hint">Dernière étape, quand votre agent est prêt. Quel numéro voulez-vous utiliser ?</p>
         <ul id="numbers" class="list"></ul>
+        <div id="wa-choice" class="wa-choice" role="tablist">
+          <button type="button" role="tab" data-mode="new" aria-selected="true">Un nouveau numéro, réservé à l'agent</button>
+          <button type="button" role="tab" data-mode="existing" aria-selected="false">Le numéro WhatsApp Business de ma boutique</button>
+        </div>
+        <div id="coex-box" class="wa-form" hidden>
+          <p class="hint"><strong>Vous gardez votre numéro et l'application WhatsApp Business sur votre téléphone.</strong> L'agent répond à vos clients, et vous pouvez toujours leur écrire vous-même. Dès que vous répondez à un client depuis votre téléphone, l'agent se tait avec ce client (bouton « Rendre la main à l'agent » pour le relancer).</p>
+          <ul class="hint coex-notes">
+            <li>Uniquement avec l'application <strong>WhatsApp Business</strong>, à jour. Vous êtes sur WhatsApp classique ? Installez WhatsApp Business : il reprend votre numéro et vos discussions.</li>
+            <li>Ouvrez l'application au moins une fois toutes les deux semaines, sinon la connexion s'arrête.</li>
+            <li>Sur ce numéro, les messages éphémères et les listes de diffusion ne fonctionnent plus.</li>
+          </ul>
+          <p class="hint" id="coex-steps">Une fenêtre Facebook s'ouvre : connectez-vous, choisissez « Connecter votre application WhatsApp Business », saisissez votre numéro, puis scannez le QR code affiché avec WhatsApp Business sur votre téléphone. C'est tout.</p>
+          <button type="button" id="coex-connect" class="wa-connect">Connecter mon WhatsApp Business</button>
+          <p class="hint" id="coex-soon" hidden>Bientôt disponible. En attendant, utilisez un nouveau numéro réservé à l'agent.</p>
+        </div>
+        <p class="hint" id="new-hint">Un numéro qui n'est <strong>pas</strong> utilisé dans l'application WhatsApp ou WhatsApp Business (une nouvelle puce convient), et qui peut recevoir un SMS ou un appel. Si vous saisissez un numéro déjà actif dans WhatsApp, Meta le refusera.</p>
         <form id="wa-form" class="wa-form">
           <label>Numéro WhatsApp de l'agent
             <span class="phone-row">
