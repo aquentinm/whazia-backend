@@ -7,15 +7,12 @@ body { margin: 0; font: 16px/1.55 var(--font); -webkit-font-smoothing: antialias
 .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 800; color: var(--green); font-size: 20px; letter-spacing: -.02em; text-decoration: none; }
 .brand .logo { width: 30px; height: 30px; color: var(--green); }
 .who { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.who-avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--green-l); color: var(--green-d); font-weight: 800; font-size: 14px; letter-spacing: .02em; box-shadow: inset 0 0 0 1px #cfe8da; }
-.who-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.who #who { font-weight: 700; font-size: 14px; line-height: 18px; color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-tag { padding-left: 14px; margin-left: 2px; border-left: 1px solid var(--line); color: var(--muted); font-size: 14px; font-weight: 600; line-height: 22px; }
-.logout { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--muted); font-size: 14px; font-weight: 600; transition: color .15s, border-color .15s, background .15s; }
-.logout:hover { color: var(--ink); border-color: #cdd3d7; background: var(--bg); }
-body.signed-in .top { padding: 12px max(24px, calc((100% - 1040px) / 2)); background: rgba(255,255,255,.96); box-shadow: 0 1px 2px rgba(16,24,20,.04); }
-.plan-badge { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 17px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
-.plan-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.who #who { font-weight: 600; font-size: 14px; color: var(--ink); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logout { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-left: 4px; padding: 0; border-radius: 8px; background: none; color: var(--muted); transition: color .15s, background .15s; }
+.logout:hover { color: var(--ink); background: var(--bg); }
+body.signed-in .top { padding: 14px max(24px, calc((100% - 1040px) / 2)); background: #fff; }
+.plan-badge { display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 20px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+.plan-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .plan-badge:hover { filter: brightness(.95); }
 .plan-badge .pb-short { display: none; }
 .tier-trial { background: #e8f0fb; color: #1d5fa8; border-color: #c9dbf3; }
@@ -233,16 +230,14 @@ button.full { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; 
 .who:has(#who:empty) { display: none; }
 @media (max-width: 560px) {
   body.signed-in .top { padding: 10px 14px; gap: 8px; }
-  .app-tag { display: none; }
-  .brand { font-size: 18px; } .brand .logo { width: 28px; height: 28px; }
+  body.signed-in .brand { font-size: 0; gap: 0; } /* logo seul : place pour le nom */
+  .who #who { max-width: 48vw; }
   .who { gap: 8px; }
-  .who-avatar { width: 34px; height: 34px; font-size: 13px; }
-  .who #who { max-width: 38vw; font-size: 13px; }
-  .plan-badge { font-size: 11px; padding: 0 8px; }
+  .who #who { font-size: 13px; }
+  .plan-badge { font-size: 11px; padding: 0 7px; }
   .plan-badge .pb-long { display: none; }
   .plan-badge .pb-short { display: inline; }
-  .logout { margin-left: 0; padding: 8px; }
-  .logout span { display: none; }
+  .logout { margin-left: 0; }
 }
 .auth-card .tab { white-space: nowrap; padding: 10px 8px; font-size: 15px; }
 
