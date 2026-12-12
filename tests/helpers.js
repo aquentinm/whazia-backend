@@ -27,8 +27,13 @@ function mockMeta({ wabas = { 222: ['111'] }, subscribeFails = false, debugFails
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
     const u = String(url);
-    const body = opts.body ? JSON.parse(opts.body) : null;
+    const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : null;
     calls.push({ url: u, method: opts.method, body });
+    // Médias reçus : /{media-id} → URL temporaire, puis le fichier ; transcription Groq.
+    if (u.includes('/media-file/')) return new Response(Buffer.from(`bytes-${u.split('/').pop()}`), { headers: { 'Content-Type': 'image/jpeg' } });
+    const media = u.match(/\/(media\.[\w.-]+)$/);
+    if (media) return json({ url: `https://lookaside.test/media-file/${media[1]}`, mime_type: media[1].includes('audio') ? 'audio/ogg; codecs=opus' : 'image/jpeg', file_size: 1000 });
+    if (u.includes('/audio/transcriptions')) return json({ text: 'Bonjour, je veux la robe wax en taille M' });
     if (u.includes('/oauth/access_token')) {
       if (codeFails) return json({ error: { message: 'This authorization code has expired.' } }, 400);
       return json({ access_token: 'EAAG_business_token_123456', token_type: 'bearer' });
@@ -85,7 +90,7 @@ function fakeClaude(...responses) {
 
 const textReply = (text) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text }] });
 
-function inboundPayload({ phoneNumberId = '111', from = '243810000001', text = 'Bonjour', id = `wamid.in.${Math.random()}`, name = 'Client' } = {}) {
+function inboundPayload({ phoneNumberId = '111', from = '243810000001', text = 'Bonjour', id = `wamid.in.${Math.random()}`, name = 'Client', message } = {}) {
   return {
     object: 'whatsapp_business_account',
     entry: [{
@@ -96,7 +101,7 @@ function inboundPayload({ phoneNumberId = '111', from = '243810000001', text = '
           messaging_product: 'whatsapp',
           metadata: { phone_number_id: phoneNumberId, display_phone_number: '243900000000' },
           contacts: [{ wa_id: from, profile: { name } }],
-          messages: [{ from, id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }],
+          messages: [{ from, id, timestamp: String(Math.floor(Date.now() / 1000)), ...(message ?? { type: 'text', text: { body: text } }) }],
         },
       }],
     }],

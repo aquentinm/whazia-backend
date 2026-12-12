@@ -69,19 +69,42 @@ ${kb}
 ${catalog}`;
 }
 
+// Consignes sur les médias WhatsApp (agents des marchands et Julie).
+const MEDIA_RULES = `Médias WhatsApp :
+- [image] : la photo envoyée par le client est jointe au message (avec sa légende éventuelle). Décris ce qui est utile et réponds à partir de la boutique ; ne promets pas qu'un produit vu en photo est disponible s'il n'est pas dans les informations.
+- [vocal] suivi d'un texte : transcription automatique d'un message vocal du client ; réponds-y comme à un message écrit (la transcription peut contenir des erreurs : si un mot important est douteux, fais-le préciser).
+- [message vocal non transcrit], [vidéo], [document], [autocollant] ou image non jointe : tu ne peux pas en voir ni en écouter le contenu. Dis-le poliment en une phrase et demande au client d'écrire sa demande (ou d'envoyer une photo), sans transférer pour cette seule raison.`;
+
 // Historique WhatsApp -> messages Claude. customer = user ; ai/human = assistant.
+// m.image ({ data, media_type }) : photo jointe au message du client (bloc image).
 function buildMessages(history) {
   const messages = [];
   for (const m of history) {
     if (m.sender === 'system') continue;
     const role = m.sender === 'customer' ? 'user' : 'assistant';
     const text = m.sender === 'human' ? `[Conseiller] ${m.body}` : m.body;
+    const blocks = [];
+    if (role === 'user' && m.image) {
+      blocks.push({ type: 'image', source: { type: 'base64', media_type: m.image.media_type, data: m.image.data } });
+    }
+    if (text) blocks.push({ type: 'text', text });
+    if (!blocks.length) continue;
     const last = messages[messages.length - 1];
-    if (last && last.role === role) last.content += `\n${text}`;
-    else messages.push({ role, content: text });
+    if (last && last.role === role) last.blocks.push(...blocks);
+    else messages.push({ role, blocks });
   }
   while (messages.length && messages[0].role !== 'user') messages.shift();
-  return messages;
+  // Messages texte seuls : une chaîne (lignes fusionnées) ; sinon blocs texte fusionnés entre images.
+  return messages.map(({ role, blocks }) => {
+    if (blocks.every((b) => b.type === 'text')) return { role, content: blocks.map((b) => b.text).join('\n') };
+    const content = [];
+    for (const b of blocks) {
+      const prev = content[content.length - 1];
+      if (b.type === 'text' && prev?.type === 'text') prev.text += `\n${b.text}`;
+      else content.push({ ...b });
+    }
+    return { role, content };
+  });
 }
 
 /**
@@ -103,7 +126,7 @@ async function generateReply({ merchant, agent, knowledge, products, history, sa
       type: 'text',
       text: sales ? salesAssistant.buildSalesPrompt({ channel: 'whatsapp' }) : buildSystemPrompt({ merchant, agent, knowledge, products }),
       cache_control: { type: 'ephemeral' },
-    }, ...(sales ? [{
+    }, { type: 'text', text: MEDIA_RULES }, ...(sales ? [{
       type: 'text',
       text: salesAssistant.turnNudge(history.filter((m) => m.sender === 'ai').length + 1),
     }] : [])],
@@ -137,4 +160,4 @@ async function generateReply({ merchant, agent, knowledge, products, history, sa
   return { action: 'reply', text };
 }
 
-module.exports = { generateReply, buildSystemPrompt, buildMessages, setClient, ESCALATE_TOOL };
+module.exports = { generateReply, buildSystemPrompt, buildMessages, setClient, ESCALATE_TOOL, MEDIA_RULES };
