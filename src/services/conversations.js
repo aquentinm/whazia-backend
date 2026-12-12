@@ -7,6 +7,7 @@ const whatsapp = require('./whatsapp');
 const agentService = require('./agent');
 const billing = require('./billing');
 const salesAssistant = require('./sales-assistant');
+const alerts = require('./alerts');
 
 // Sérialise le traitement par conversation (évite deux réponses IA simultanées
 // quand un client envoie plusieurs messages d'affilée). Mono-instance : à
@@ -87,6 +88,16 @@ async function escalate({ conversation, number, reason, text }) {
   await setStatus(conversation.id, conversation.merchant_id, 'human', reason);
   logger.info({ conversationId: conversation.id, reason }, 'conversation escaladée');
   if (text) await sendAndStore({ conversation, number, sender: 'ai', text }).catch(() => {});
+  // Conversation de Julie (numéro de Whazia) : l'équipe est prévenue par e-mail.
+  if (salesAssistant.isSalesNumber(number)) {
+    const { rows: [last] } = await db.query(
+      `SELECT body FROM messages WHERE conversation_id = $1 AND sender = 'customer' ORDER BY created_at DESC LIMIT 1`,
+      [conversation.id],
+    );
+    await alerts.whatsappHandoff({
+      customer: conversation.customer_wa_id, name: conversation.customer_name, reason, lastMessage: last?.body,
+    });
+  }
 }
 
 // Lance l'agent sur une conversation (après réception d'un message client).

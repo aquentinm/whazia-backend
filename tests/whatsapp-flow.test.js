@@ -175,6 +175,41 @@ describe('escalade vers un humain', () => {
     expect(conv).toMatchObject({ status: 'human', escalation_reason: 'colis perdu' });
   });
 
+  test("numéro de Whazia : un transfert prévient l'équipe par e-mail", async () => {
+    const config = require('../src/config');
+    Object.assign(config, {
+      SALES_WHATSAPP_NUMBERS: '111', ALERT_EMAIL: 'equipe@whazia.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'Whazia <a@whazia.test>', APP_URL: 'https://whazia.example',
+    });
+    try {
+      fakeClaude({
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', id: 't1', name: 'escalate_to_human', input: { reason: 'paiement', message_to_customer: 'Un collègue vous répond.' } }],
+      });
+      await processWebhook(inboundPayload({ text: 'Mon paiement a échoué' }));
+      const mail = meta.calls.find((c) => c.url.includes('api.resend.com'));
+      expect(mail.body.to).toEqual(['equipe@whazia.test']);
+      expect(mail.body.subject).toContain('+243810000001');
+      expect(mail.body.text).toContain('Mon paiement a échoué');
+      expect(mail.body.text).toContain('https://whazia.example/#conversations');
+    } finally {
+      Object.assign(config, {
+        SALES_WHATSAPP_NUMBERS: undefined, ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined, APP_URL: undefined,
+      });
+    }
+  });
+
+  test("transfert chez un marchand : pas d'alerte à l'équipe Whazia", async () => {
+    const config = require('../src/config');
+    Object.assign(config, { ALERT_EMAIL: 'equipe@whazia.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'Whazia <a@whazia.test>' });
+    try {
+      fakeClaude();
+      await processWebhook(inboundPayload({ text: 'Je veux parler à un humain' }));
+      expect(meta.calls.some((c) => c.url.includes('api.resend.com'))).toBe(false);
+    } finally {
+      Object.assign(config, { ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined });
+    }
+  });
+
   test('erreur Claude : le client est prévenu et un humain prend le relais', async () => {
     fakeClaude(new Error('API down'));
     await processWebhook(inboundPayload({ text: 'Bonjour' }));

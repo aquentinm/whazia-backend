@@ -76,6 +76,8 @@ const schema = z.object({
   GMAIL_CLIENT_SECRET: z.string().optional(),
   GMAIL_POLL_SECONDS: z.coerce.number().int().min(30).default(120),
   GMAIL_DAILY_LIMIT: z.coerce.number().int().min(0).default(200),
+  // Alerte e-mail quand Julie confie une conversation (WhatsApp ou e-mail) à l'équipe.
+  ALERT_EMAIL: z.preprocess((v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') || undefined : v), z.email().optional()),
   // Jeton d'accès à /admin (activation manuelle des abonnements). Absent = admin désactivé.
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
 

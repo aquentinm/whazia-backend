@@ -4,6 +4,7 @@ const logger = require('../logger');
 const db = require('../db/pool');
 const { encrypt, decrypt } = require('../lib/crypto');
 const sales = require('./sales-assistant');
+const alerts = require('./alerts');
 
 // Julie répond aux e-mails reçus sur l'adresse de contact de Whazia (une boîte Gmail),
 // via l'API Gmail : lecture de la boîte toutes les GMAIL_POLL_SECONDS secondes, réponse
@@ -211,6 +212,15 @@ function buildRaw({ from, to, subject, inReplyTo, references, text }) {
   return Buffer.from(lines.join('\r\n')).toString('base64url');
 }
 
+const canSend = async () => configured() && Boolean(await getSetting('gmail_address'));
+
+// Nouvel e-mail depuis la boîte connectée (alertes à l'équipe).
+async function sendPlain({ to, subject, text }) {
+  const own = await getSetting('gmail_address');
+  const raw = buildRaw({ from: own, to, subject, text });
+  return gmail('/messages/send', { method: 'POST', body: { raw } });
+}
+
 // --- Traitement -----------------------------------------------------------
 
 async function record(msg, from, subject, statusValue, detail = null, replyId = null) {
@@ -289,6 +299,7 @@ async function processMessage(id, own) {
     // Étoile + non lu : l'équipe voit tout de suite les fils à reprendre.
     await gmail(`/threads/${msg.threadId}/modify`, { method: 'POST', body: { addLabelIds: ['STARRED', 'UNREAD'] } })
       .catch((err) => logger.warn({ err }, 'étoile Gmail non posée'));
+    await alerts.emailHandoff({ sender: from.email, subject, lastMessage: history[history.length - 1].content });
   }
   return record(msg, from, subject, human ? 'human' : 'replied', null, sent.id);
 }
@@ -338,6 +349,6 @@ async function pollInbox() {
 }
 
 module.exports = {
-  configured, status, authUrl, handleCallback, disconnect, pollInbox, bodyText, skipReason, parseAddress,
+  configured, canSend, sendPlain, status, authUrl, handleCallback, disconnect, pollInbox, bodyText, skipReason, parseAddress,
   _reset: () => { accessCache = null; },
 };
