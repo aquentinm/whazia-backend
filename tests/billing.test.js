@@ -115,6 +115,12 @@ describe('rappels 24 h avant la fin', () => {
     delete process.env.TRIAL_DAYS;
   });
 
+  test("un essai enregistré trop long s'affiche à 3 jours au plus", async () => {
+    await db.query("UPDATE subscriptions SET trial_ends_at = created_at + interval '7 days'");
+    const ends = new Date((await getBilling()).subscription.trial_ends_at) - Date.now();
+    expect(Math.ceil(ends / DAY)).toBe(3);
+  });
+
   test("fin d'essai : un seul email, envoyé moins de 24 h avant, et bandeau rouge", async () => {
     expect((await runReminders()).due).toBe(0); // essai de 3 jours : trop tôt
     await db.query("UPDATE subscriptions SET trial_ends_at = now() + interval '20 hours'");

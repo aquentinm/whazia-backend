@@ -60,7 +60,11 @@ async function getState(merchantId, now = new Date(), q = db) {
   const { rows: [sub] } = await q.query('SELECT * FROM subscriptions WHERE merchant_id = $1', [merchantId]);
 
   if (!sub.paid_until) {
-    const trialEnds = new Date(sub.trial_ends_at);
+    // Jamais plus de TRIAL_DAYS jours après l'inscription, quelle que soit la date enregistrée.
+    const trialEnds = new Date(Math.min(
+      new Date(sub.trial_ends_at).getTime(),
+      new Date(sub.created_at).getTime() + config.TRIAL_DAYS * DAY,
+    ));
     const used = await countUsage(merchantId, sub.created_at, null, q);
     const timeLeft = now < trialEnds;
     const quotaLeft = used < config.TRIAL_CONVERSATIONS;
