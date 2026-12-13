@@ -43,6 +43,7 @@ function createApp() {
   // Pages publiques : espace marchand (/) et politique de confidentialité.
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('/privacy', require('./routes/privacy').privacyPage);
+  app.use('/rendre-la-main', require('./routes/handback'));
   app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
 
   // Webhook Meta avant express.json() : il a besoin du corps brut.

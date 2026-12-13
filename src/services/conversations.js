@@ -78,7 +78,8 @@ async function sendAndStore({ conversation, number, sender, text }) {
 
 async function setStatus(conversationId, merchantId, status, reason = null) {
   const { rows } = await db.query(
-    `UPDATE conversations SET status = $3, escalation_reason = $4
+    `UPDATE conversations SET status = $3, escalation_reason = $4,
+       handback_nonce = CASE WHEN $3 = 'human' THEN handback_nonce END
      WHERE id = $1 AND merchant_id = $2 RETURNING *`,
     [conversationId, merchantId, status, status === 'human' ? reason : null],
   );
@@ -97,7 +98,7 @@ async function escalate({ conversation, number, reason, text, alert = true }) {
       [conversation.id],
     );
     await alerts.whatsappHandoff({
-      customer: conversation.customer_wa_id, name: conversation.customer_name, reason, lastMessage: last?.body,
+      conversationId: conversation.id, customer: conversation.customer_wa_id, name: conversation.customer_name, reason, lastMessage: last?.body,
     });
   }
 }

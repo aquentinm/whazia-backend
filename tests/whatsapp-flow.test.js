@@ -222,6 +222,22 @@ describe('escalade vers un humain', () => {
       expect(mail.body.subject).toContain('+243810000001');
       expect(mail.body.text).toContain('Mon paiement a échoué');
       expect(mail.body.text).toContain('https://whazia.example/#conversations');
+
+      // Bouton « Rendre la main à Julie » : confirmation (GET sans effet), puis un seul usage.
+      expect(mail.body.html).toContain('Rendre la main à Julie');
+      const url = mail.body.text.match(/https:\/\/whazia\.example(\/rendre-la-main\/\S+)/)[1];
+      const confirm = await request(app).get(url);
+      expect(confirm.status).toBe(200);
+      expect(confirm.text).toContain('+243810000001');
+      expect((await conversations())[0].status).toBe('human');
+      const done = await request(app).post(url);
+      expect(done.status).toBe(200);
+      expect(done.text).toContain('C’est fait');
+      expect((await conversations())[0].status).toBe('ai');
+      expect((await request(app).post(url)).status).toBe(409);
+      expect((await request(app).get(url)).text).toContain('Déjà fait');
+      // Signature modifiée : refusé.
+      expect((await request(app).get(`${url.slice(0, -2)}xx`)).status).toBe(400);
     } finally {
       Object.assign(config, {
         SALES_WHATSAPP_NUMBERS: undefined, ALERT_EMAIL: undefined, RESEND_API_KEY: undefined, MAIL_FROM: undefined, APP_URL: undefined,
@@ -352,6 +368,15 @@ describe('conseiller humain', () => {
 });
 
 describe('unitaires', () => {
+  test('lien « rendre la main » : signé et expiré après 7 jours', async () => {
+    const { create, verify } = require('../src/services/handback-link');
+    const id = '00000000-0000-4000-8000-000000000000';
+    const token = (await create(id, 0)).split('/').pop();
+    expect(verify(token, 6 * 86400e3)).toMatchObject({ id });
+    expect(verify(token, 8 * 86400e3)).toEqual({ error: 'expired' });
+    expect(verify('abc')).toEqual({ error: 'invalid' });
+  });
+
   test('linkToButton : un seul lien, libellé adapté', () => {
     expect(linkToButton('Voir [la fiche](https://shop.example/robe). Merci !'))
       .toEqual({ text: 'Voir la fiche. Merci !', label: 'Ouvrir le lien', url: 'https://shop.example/robe' });

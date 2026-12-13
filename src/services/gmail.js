@@ -196,18 +196,24 @@ function skipReason(msg, from, own) {
 
 const encodeWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`);
 
-function buildRaw({ from, to, subject, inReplyTo, references, text }) {
-  const body = Buffer.from(text, 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
+const mimeB64 = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n');
+
+// html (facultatif) : e-mail en deux versions, texte et HTML (bouton cliquable).
+function buildRaw({ from, to, subject, inReplyTo, references, text, html }) {
+  const boundary = `whazia-${Date.now().toString(36)}`;
+  const content = html
+    ? [`Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+      `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', mimeB64(text),
+      `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', mimeB64(html),
+      `--${boundary}--`]
+    : ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', mimeB64(text)];
   const lines = [
     `From: ${encodeWord(`Julie - ${config.COMPANY_NAME}`)} <${from}>`,
     `To: ${to}`,
     `Subject: ${encodeWord(subject)}`,
     ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`, `References: ${[references, inReplyTo].filter(Boolean).join(' ')}`] : []),
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    body,
+    ...content,
   ];
   return Buffer.from(lines.join('\r\n')).toString('base64url');
 }
@@ -215,9 +221,9 @@ function buildRaw({ from, to, subject, inReplyTo, references, text }) {
 const canSend = async () => configured() && Boolean(await getSetting('gmail_address'));
 
 // Nouvel e-mail depuis la boîte connectée (alertes à l'équipe).
-async function sendPlain({ to, subject, text }) {
+async function sendPlain({ to, subject, text, html }) {
   const own = await getSetting('gmail_address');
-  const raw = buildRaw({ from: own, to, subject, text });
+  const raw = buildRaw({ from: own, to, subject, text, html });
   return gmail('/messages/send', { method: 'POST', body: { raw } });
 }
 
