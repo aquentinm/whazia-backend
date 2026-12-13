@@ -1,22 +1,23 @@
 const config = require('../config');
 const logger = require('../logger');
 const mailer = require('./mailer');
+const handbackLink = require('./handback-link');
 
 // Alerte par e-mail à ALERT_EMAIL (à défaut CONTACT_EMAIL) quand Julie confie une conversation à l'équipe.
 // Une alerte envoyée par la boîte connectée à elle-même n'est jamais traitée par Julie (expéditeur = la boîte).
 // Envoi par la boîte Gmail connectée (depuis /admin), sinon par Resend.
 const site = () => (config.APP_URL ? config.APP_URL.replace(/\/+$/, '') : null);
 
-async function sendAlert({ subject, text }) {
+async function sendAlert({ subject, text, html }) {
   const to = config.ALERT_EMAIL || config.CONTACT_EMAIL;
   if (!to) return { sent: false };
   const gmail = require('./gmail'); // chargé ici : gmail.js utilise aussi ce module
   try {
     if (await gmail.canSend()) {
-      await gmail.sendPlain({ to, subject, text });
+      await gmail.sendPlain({ to, subject, text, html });
       return { sent: true, via: 'gmail' };
     }
-    const r = await mailer.sendEmail({ to, subject, text });
+    const r = await mailer.sendEmail({ to, subject, text, html });
     return { ...r, via: 'resend' };
   } catch (err) {
     logger.error({ err: err.message }, 'alerte e-mail non envoyée');
@@ -26,14 +27,32 @@ async function sendAlert({ subject, text }) {
 
 const clip = (s, n = 1000) => (String(s || '').length > n ? `${String(s).slice(0, n)}…` : String(s || ''));
 
-function whatsappHandoff({ customer, name, reason, lastMessage }) {
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+
+async function whatsappHandoff({ conversationId, customer, name, reason, lastMessage }) {
+  // Bouton « Rendre la main à Julie » : lien signé, à usage unique, valable 7 jours.
+  let handback = null;
+  if (site() && conversationId) {
+    handback = await handbackLink.create(conversationId)
+      .then((p) => `${site()}${p}`)
+      .catch((err) => { logger.error({ err: err.message }, 'lien « rendre la main » non créé'); return null; });
+  }
+  const who = `${name ? `${name}, ` : ''}+${customer}`;
+  const back = handback ? `\n\nRendre la main à Julie (un clic, sans connexion) :\n${handback}` : '';
   const link = site() ? `\n\nVoir la conversation : ${site()}/#conversations (espace marchand de Whazia, rubrique « Conversations WhatsApp »).` : '';
-  return sendAlert({
-    subject: `Julie vous transfère un client WhatsApp : +${customer}`,
-    text: `Julie a transféré une conversation WhatsApp à l'équipe. Elle ne répondra plus à ce client tant que vous ne lui aurez pas rendu la main.\n\n`
-      + `Client : ${name ? `${name}, ` : ''}+${customer}\nWhatsApp : https://wa.me/${customer}\nMotif : ${reason || 'non précisé'}\n\n`
-      + `Dernier message du client :\n${clip(lastMessage)}${link}`,
-  });
+  const text = `Julie a transféré une conversation WhatsApp à l'équipe. Elle ne répondra plus à ce client tant que vous ne lui aurez pas rendu la main.\n\n`
+    + `Client : ${who}\nWhatsApp : https://wa.me/${customer}\nMotif : ${reason || 'non précisé'}\n\n`
+    + `Dernier message du client :\n${clip(lastMessage)}${back}${link}`;
+  const html = handback ? `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1f2937;max-width:560px">
+<p>Julie a transféré une conversation WhatsApp à l'équipe. Elle ne répondra plus à ce client tant que vous ne lui aurez pas rendu la main.</p>
+<p><strong>Client :</strong> ${esc(who)}<br><strong>WhatsApp :</strong> <a href="https://wa.me/${esc(customer)}">wa.me/${esc(customer)}</a><br><strong>Motif :</strong> ${esc(reason || 'non précisé')}</p>
+<p><strong>Dernier message du client :</strong><br>${esc(clip(lastMessage)).replace(/\n/g, '<br>')}</p>
+<p style="margin:28px 0"><a href="${esc(handback)}" style="background:#128c4a;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:8px;display:inline-block">Rendre la main à Julie</a></p>
+<p style="font-size:13px;color:#6b7280">Le bouton marche une seule fois, pendant 7 jours. <a href="${esc(site())}/#conversations">Voir la conversation</a></p>
+</div>` : undefined;
+  return sendAlert({ subject: `Julie vous transfère un client WhatsApp : +${customer}`, text, html });
 }
 
 function emailHandoff({ sender, subject, lastMessage }) {
