@@ -302,7 +302,9 @@ describe('connexion par code SMS (numéro hébergé sur le WABA de Whazia)', () 
     const auth = spy.mock.calls.map(([, o]) => o?.headers?.Authorization).filter(Boolean);
     spy.mockRestore();
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ phone_number_id: '902', waba_id: '222' });
+    // l'ID du WABA de Whazia n'est jamais renvoyé au marchand, mais il est enregistré
+    expect(res.body).toMatchObject({ phone_number_id: '902', waba_id: null });
+    expect((await db.query("SELECT waba_id FROM whatsapp_numbers WHERE phone_number_id = '902'")).rows[0].waba_id).toBe('222');
     expect(auth.every((h) => h === 'Bearer EAAG_token_whazia_123456')).toBe(true);
   });
 
@@ -319,17 +321,16 @@ describe('token du numéro de Whazia', () => {
   const config = require('../src/config');
   afterEach(() => { delete config.HOST_WABA_ID; delete config.HOST_ACCESS_TOKEN; });
 
-  test('un numéro du WABA hôte utilise HOST_ACCESS_TOKEN, pas le token stocké (expiré)', async () => {
+  test("un numéro saisi à la main sur le WABA hôte garde son propre token (le waba_id ne suffit pas)", async () => {
     const { getNumberWithToken } = require('../src/services/conversations');
-    const a = await registerMerchant('Whazia');
+    const a = await registerMerchant('Boutique');
     const meta = mockMeta({ wabas: { 222: ['111'] } });
     const n = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
-      .send({ phone_number_id: '111', waba_id: '222', access_token: 'EAAG_token_temporaire_expire' });
+      .send({ phone_number_id: '111', waba_id: '222', access_token: 'EAAG_token_du_marchand_123' });
     meta.restore();
-    expect((await getNumberWithToken(n.body.id)).token).toBe('EAAG_token_temporaire_expire');
     config.HOST_WABA_ID = '222';
     config.HOST_ACCESS_TOKEN = 'EAAG_token_permanent';
-    expect((await getNumberWithToken(n.body.id)).token).toBe('EAAG_token_permanent');
+    expect((await getNumberWithToken(n.body.id)).token).toBe('EAAG_token_du_marchand_123');
   });
 });
 

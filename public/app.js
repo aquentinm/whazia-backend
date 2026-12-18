@@ -274,7 +274,8 @@
     if (number.length < 6 || number.length > 12) { toast("Numéro invalide : saisissez-le sans l'indicatif.", true); return; }
     withButton(f.querySelector('button[type=submit]'), async () => {
       const res = await api('POST', '/whatsapp-numbers/hosted', { cc, number });
-      if (res.warning) toast(res.warning, true); else toast('Code envoyé par SMS.');
+      if (res.warning) toast(res.warning, true);
+      else toast(res.registered ? 'Ce numéro est déjà connecté à votre compte.' : 'Code envoyé par SMS.');
       await loadNumbers();
       $('#code-form').code.focus();
     });
