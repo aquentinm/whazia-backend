@@ -440,11 +440,26 @@ router.get('/:id/diagnose', async (req, res) => {
   res.json({ phone_number_id: n.phone_number_id, waba_found: wabaId, trace });
 });
 
+// Suppression. Un numéro hébergé sur le WABA de Whazia et validé est aussi coupé
+// chez Meta (deregister) : il ne reste pas actif sans propriétaire. Un échec de Meta
+// n'empêche pas la suppression : le numéro ne pourra de toute façon être repris
+// qu'avec un nouveau code SMS.
 router.delete('/:id', async (req, res) => {
-  const { rowCount } = await db.query(
-    'DELETE FROM whatsapp_numbers WHERE id = $1 AND merchant_id = $2', [req.params.id, req.merchantId],
+  const { rows: [n] } = await db.query(
+    'DELETE FROM whatsapp_numbers WHERE id = $1 AND merchant_id = $2 RETURNING phone_number_id, connected_via, pin_encrypted',
+    [req.params.id, req.merchantId],
   );
-  if (!rowCount) throw new HttpError(404, 'Numéro introuvable');
+  if (!n) throw new HttpError(404, 'Numéro introuvable');
+  if (n.connected_via === 'hosted' && n.pin_encrypted) {
+    try {
+      const host = await hostAccount();
+      if (!host) throw new Error('compte hôte indisponible');
+      await whatsapp.deregisterNumber({ phoneNumberId: n.phone_number_id, token: host.token });
+    } catch (err) {
+      logger.error({ phoneNumberId: n.phone_number_id, err: err.message, code: err.meta?.code },
+        'numéro hébergé supprimé mais pas désenregistré chez Meta');
+    }
+  }
   res.status(204).end();
 });
 

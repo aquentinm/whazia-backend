@@ -257,3 +257,53 @@ describe('limites et isolation', () => {
     expect((await request(app).get(N).set(b.auth)).body).toEqual([]);
   });
 });
+
+describe('suppression : le numéro hébergé est coupé chez Meta', () => {
+  const deregisterCalls = (meta) => meta.calls.filter((c) => c.url.endsWith('/deregister'));
+
+  test('numéro hébergé validé : désenregistré avec le token de Whazia', async () => {
+    host();
+    const a = await registerMerchant();
+    const s = await startHosted(a);
+    await verify(a, s.body.id);
+    const meta = mockMeta();
+    const res = await request(app).delete(`${N}/${s.body.id}`).set(a.auth);
+    meta.restore();
+    expect(res.status).toBe(204);
+    expect(deregisterCalls(meta)).toHaveLength(1);
+    expect(deregisterCalls(meta)[0]).toMatchObject({ method: 'POST', url: expect.stringMatching(/\/901\/deregister$/) });
+    expect((await db.query('SELECT 1 FROM whatsapp_numbers')).rowCount).toBe(0);
+  });
+
+  test("demande en attente ou numéro saisi à la main : rien n'est coupé chez Meta", async () => {
+    host();
+    const a = await registerMerchant();
+    const s = await startHosted(a);
+    let meta = mockMeta();
+    expect((await request(app).delete(`${N}/${s.body.id}`).set(a.auth)).status).toBe(204);
+    meta.restore();
+    expect(deregisterCalls(meta)).toHaveLength(0);
+
+    meta = mockMeta();
+    const m = await request(app).post(N).set(a.auth).send({ phone_number_id: '111', access_token: 'EAAG_token_de_test_123456' });
+    expect((await request(app).delete(`${N}/${m.body.id}`).set(a.auth)).status).toBe(204);
+    meta.restore();
+    expect(deregisterCalls(meta)).toHaveLength(0);
+  });
+
+  test('refus de Meta : le numéro est quand même supprimé', async () => {
+    host();
+    const a = await registerMerchant();
+    const s = await startHosted(a);
+    await verify(a, s.body.id);
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async () => new Response(
+      JSON.stringify({ error: { message: 'Unsupported post request', code: 100 } }), { status: 400, headers: { 'Content-Type': 'application/json' } },
+    ));
+    const res = await request(app).delete(`${N}/${s.body.id}`).set(a.auth);
+    const called = spy.mock.calls.some(([u]) => String(u).endsWith('/901/deregister'));
+    spy.mockRestore();
+    expect(res.status).toBe(204);
+    expect(called).toBe(true);
+    expect((await db.query('SELECT 1 FROM whatsapp_numbers')).rowCount).toBe(0);
+  });
+});
