@@ -385,7 +385,17 @@ describe('admin : connecter un numéro existant', () => {
     expect(ko.status).toBe(201);
     expect(ko.body.webhook_subscribed).toBe(false);
     expect(ko.body.warning).toMatch(/introuvable/);
-    expect(ko.body.failures.some((f) => f.startsWith('444/subscribed_apps (saisi)'))).toBe(true);
+    expect(ko.body.failures.some((f) => f.startsWith('ÉCHEC 444/subscribed_apps (saisi)'))).toBe(true);
+  });
+
+  test('sans WABA : trouvé tout seul via l\'ID du portefeuille business', async () => {
+    await registerMerchant('Whazia', 'whazia@test.cd');
+    const meta = mockMeta({ wabas: { 777: ['111'] }, debugFails: true, businesses: { 1693: ['777'] } });
+    const res = await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN)
+      .send({ email: 'whazia@test.cd', phone_number_id: '111', business_id: '1693', access_token: 'EAAG_token_permanent_du_numero' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ waba_id: '777', webhook_subscribed: true, warning: null });
   });
 
   test('côté marchand, un WABA saisi non confirmé n\'est jamais abonné ni enregistré', async () => {

@@ -170,7 +170,11 @@ async function connectExisting(merchantId, { phone_number_id: phoneNumberId, wab
     phoneNumberId, wabaId: resolvedWaba ?? null, display: info.display_phone_number, token, subscribed,
   });
   // L'administration voit le détail des appels Meta en échec, pour le diagnostic.
-  const failures = admin && warning ? trace.filter((t) => !t.ok).map((t) => `${t.step} : ${t.error}`) : undefined;
+  // Détail complet (appels réussis compris, avec les droits du jeton) pour comprendre
+  // pourquoi le WABA n'est pas trouvé.
+  const failures = admin && warning
+    ? trace.map((t) => `${t.ok ? 'OK' : 'ÉCHEC'} ${t.step} : ${t.ok ? JSON.stringify(t.detail ?? '') : t.error}`)
+    : undefined;
   return { ...row, warning, ...(failures ? { failures } : {}) };
 }
 

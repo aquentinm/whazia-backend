@@ -36,7 +36,8 @@
         <form id="number-form">
           <label>E-mail du compte marchand <input name="email" type="email" required autocomplete="off"></label>
           <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" pattern="\d+" required autocomplete="off"></label>
-          <label>Identifiant du compte WhatsApp (WABA ID) <input name="waba_id" inputmode="numeric" pattern="\d+" autocomplete="off"></label>
+          <label>Identifiant du compte WhatsApp (WABA ID, facultatif) <input name="waba_id" inputmode="numeric" pattern="\d+" autocomplete="off"></label>
+          <label>Identifiant du portefeuille business (facultatif : Whazia y cherche le compte WhatsApp tout seul) <input name="business_id" inputmode="numeric" pattern="\d+" autocomplete="off"></label>
           <label>Jeton d'accès <input name="access_token" type="password" required autocomplete="off"></label>
           <button type="submit">Connecter le numéro</button>
         </form>

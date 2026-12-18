@@ -122,7 +122,7 @@
   $('#number-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
-    const body = Object.fromEntries(['email', 'phone_number_id', 'waba_id', 'access_token']
+    const body = Object.fromEntries(['email', 'phone_number_id', 'waba_id', 'business_id', 'access_token']
       .map((k) => [k, f[k].value.trim()]).filter(([, v]) => v));
     const submit = f.querySelector('button');
     submit.disabled = true;
