@@ -37,11 +37,12 @@ function matchKeyword(text, keywords) {
 async function getNumberWithToken(numberId) {
   const { rows } = await db.query('SELECT * FROM whatsapp_numbers WHERE id = $1', [numberId]);
   if (!rows[0]) return null;
-  // Numéro hébergé sur le WABA de Whazia, ou numéro de Whazia lui-même (même WABA) :
-  // toujours le token actuel de Whazia (HOST_ACCESS_TOKEN, permanent).
-  const onHostWaba = config.HOST_ACCESS_TOKEN
-    && (rows[0].waba_id === config.HOST_WABA_ID || salesAssistant.isSalesNumber(rows[0]));
-  const host = rows[0].connected_via === 'hosted' || onHostWaba ? await hostAccount().catch(() => null) : null;
+  // Numéro hébergé sur le WABA de Whazia, ou numéro de Whazia lui-même : toujours le
+  // token actuel de Whazia (HOST_ACCESS_TOKEN, permanent). Jamais déduit du waba_id,
+  // qu'un marchand pourrait avoir fourni.
+  const useHost = rows[0].connected_via === 'hosted'
+    || (config.HOST_ACCESS_TOKEN && salesAssistant.isSalesNumber(rows[0]));
+  const host = useHost ? await hostAccount().catch(() => null) : null;
   return { ...rows[0], token: host?.token ?? decrypt(rows[0].access_token_encrypted) };
 }
 
@@ -218,9 +219,13 @@ async function runAgent(conversation, number, incomingWaMessageId) {
 }
 
 // Traite un message entrant d'un client (un élément de value.messages du webhook).
+// Numéro actif seulement : une demande de connexion par code SMS non validée ne
+// reçoit jamais les messages des clients.
+const ACTIVE = `NOT (connected_via = 'hosted' AND pin_encrypted IS NULL)`;
+
 async function handleIncomingMessage({ phoneNumberId, contact, msg }) {
   const { rows: [numberRow] } = await db.query(
-    'SELECT id FROM whatsapp_numbers WHERE phone_number_id = $1', [phoneNumberId],
+    `SELECT id FROM whatsapp_numbers WHERE phone_number_id = $1 AND ${ACTIVE}`, [phoneNumberId],
   );
   if (!numberRow) {
     logger.warn({ phoneNumberId }, 'message pour un numéro non connecté, ignoré');
@@ -270,7 +275,7 @@ async function handleEcho({ phoneNumberId, echo }) {
   const customerWaId = echo.to;
   if (!customerWaId) return;
   const { rows: [numberRow] } = await db.query(
-    'SELECT id, merchant_id FROM whatsapp_numbers WHERE phone_number_id = $1', [phoneNumberId],
+    `SELECT id, merchant_id FROM whatsapp_numbers WHERE phone_number_id = $1 AND ${ACTIVE}`, [phoneNumberId],
   );
   if (!numberRow) return;
   await withConversationLock(`${numberRow.id}:${customerWaId}`, async () => {
