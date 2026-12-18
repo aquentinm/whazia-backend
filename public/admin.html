@@ -31,6 +31,17 @@
         <div id="gmail"></div>
       </section>
       <section class="card">
+        <h2>Connecter un numéro existant</h2>
+        <p class="hint">Pour un numéro déjà enregistré chez Meta (par exemple celui de Julie). Le jeton doit être un jeton permanent d'utilisateur système, avec accès à l'app Whazia et au compte WhatsApp du numéro. Il est vérifié auprès de Meta puis stocké chiffré.</p>
+        <form id="number-form">
+          <label>E-mail du compte marchand <input name="email" type="email" required autocomplete="off"></label>
+          <label>Identifiant du numéro (Phone number ID) <input name="phone_number_id" inputmode="numeric" pattern="\d+" required autocomplete="off"></label>
+          <label>Identifiant du compte WhatsApp (WABA ID) <input name="waba_id" inputmode="numeric" pattern="\d+" autocomplete="off"></label>
+          <label>Jeton d'accès <input name="access_token" type="password" required autocomplete="off"></label>
+          <button type="submit">Connecter le numéro</button>
+        </form>
+      </section>
+      <section class="card">
         <h2>Marchands</h2>
         <table class="admin"><tbody id="merchants"></tbody></table>
       </section>

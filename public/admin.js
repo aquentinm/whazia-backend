@@ -118,6 +118,19 @@
     sessionStorage.setItem('whazia_admin', token);
     try { await enter(); } catch (err) { toast(err.message, true); }
   });
+  $('#number-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = Object.fromEntries(['email', 'phone_number_id', 'waba_id', 'access_token']
+      .map((k) => [k, f[k].value.trim()]).filter(([, v]) => v));
+    const submit = f.querySelector('button');
+    submit.disabled = true;
+    try {
+      const n = await api('POST', '/whatsapp-numbers', body);
+      f.access_token.value = '';
+      toast(n.warning || `Numéro ${n.display_phone_number || n.phone_number_id} connecté.`, Boolean(n.warning));
+    } catch (err) { toast(err.message, true); } finally { submit.disabled = false; }
+  });
   $('#logout').addEventListener('click', logout);
   const q = new URLSearchParams(window.location.search);
   if (q.get('gmail') === 'ok') toast(`Boîte ${q.get('address') || ''} connectée : Julie répond aux e-mails.`);

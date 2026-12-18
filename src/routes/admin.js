@@ -8,6 +8,7 @@ const { HttpError } = require('../lib/http-error');
 const billing = require('../services/billing');
 const payments = require('../services/payments');
 const gmail = require('../services/gmail');
+const whatsappNumbers = require('./whatsapp-numbers');
 
 const router = express.Router();
 
@@ -92,6 +93,19 @@ router.post('/merchants/:id/activate', validate(activateSchema), async (req, res
   });
   const done = await billing.completePayment(payment.id, { providerRef: req.body.provider_ref });
   res.status(201).json({ payment: done, subscription: billing.publicState(await billing.getState(m.id)) });
+});
+
+// Connecte à un marchand un numéro déjà enregistré chez Meta (dans n'importe quel
+// WABA), avec un token qui y a accès : cas du numéro de Whazia (Julie). Le token est
+// vérifié auprès de Meta puis stocké chiffré, comme dans l'espace marchand.
+const connectNumberSchema = whatsappNumbers.connectSchema.extend({
+  email: z.string().trim().toLowerCase().email(),
+});
+router.post('/whatsapp-numbers', validate(connectNumberSchema), async (req, res) => {
+  const { email, ...number } = req.body;
+  const { rows: [m] } = await db.query('SELECT id FROM merchants WHERE lower(email) = $1', [email]);
+  if (!m) throw new HttpError(400, 'Aucun marchand avec cet e-mail');
+  res.status(201).json(await whatsappNumbers.connectExisting(m.id, number));
 });
 
 module.exports = router;

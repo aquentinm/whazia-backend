@@ -142,24 +142,27 @@ async function loadOwnNumber(req) {
   return { ...n, token: decrypt(n.access_token_encrypted) };
 }
 
-// Connecte un numéro WhatsApp Cloud API : on vérifie le token auprès de Meta,
-// on abonne l'app aux webhooks du WABA, puis on stocke le token chiffré.
-router.post('/', validate(connectSchema), async (req, res) => {
-  const { phone_number_id: phoneNumberId, waba_id: wabaId, access_token: token } = req.body;
+// Connecte un numéro WhatsApp Cloud API déjà enregistré chez Meta : on vérifie le
+// token auprès de Meta, on abonne l'app aux webhooks du WABA, puis on stocke le token
+// chiffré. Sert à la route du marchand et à l'administration (/admin).
+async function connectExisting(merchantId, { phone_number_id: phoneNumberId, waba_id: wabaId, business_id: businessId, access_token: token }) {
   // Le WABA saisi n'est qu'un indice : seul un WABA confirmé par Meta est enregistré.
-
-  await assertFree(phoneNumberId, req.merchantId);
+  await assertFree(phoneNumberId, merchantId);
 
   const info = await whatsapp.fetchPhoneNumber({ phoneNumberId, token });
 
   const { wabaId: resolvedWaba, subscribed, warning } = await linkWaba({
-    phoneNumberId, token, hint: wabaId, businessId: req.body.business_id,
+    phoneNumberId, token, hint: wabaId, businessId,
   });
 
-  const row = await saveNumber(req.merchantId, {
+  const row = await saveNumber(merchantId, {
     phoneNumberId, wabaId: resolvedWaba ?? null, display: info.display_phone_number, token, subscribed,
   });
-  res.status(201).json({ ...row, warning });
+  return { ...row, warning };
+}
+
+router.post('/', validate(connectSchema), async (req, res) => {
+  res.status(201).json(await connectExisting(req.merchantId, req.body));
 });
 
 // Réglages du bouton « Connecter WhatsApp » (Embedded Signup de Meta).
@@ -464,3 +467,5 @@ router.delete('/:id', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.connectSchema = connectSchema;
+module.exports.connectExisting = connectExisting;
