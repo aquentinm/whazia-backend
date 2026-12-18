@@ -334,16 +334,50 @@ describe('token du numéro de Whazia', () => {
   });
 });
 
-test('le numéro de Whazia (SALES_WHATSAPP_NUMBERS) utilise HOST_ACCESS_TOKEN même sur un autre WABA', async () => {
+test('le numéro de Whazia (SALES_WHATSAPP_NUMBERS) connecté avec son jeton répond avec ce jeton, pas HOST_ACCESS_TOKEN', async () => {
   const config = require('../src/config');
   const { getNumberWithToken } = require('../src/services/conversations');
   const a = await registerMerchant('Whazia');
   const meta = mockMeta({ wabas: { 333: ['111'] } });
   const n = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
-    .send({ phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_temporaire_expire' });
+    .send({ phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_permanent_du_numero' });
   meta.restore();
-  Object.assign(config, { HOST_WABA_ID: '222', HOST_ACCESS_TOKEN: 'EAAG_token_permanent', SALES_WHATSAPP_NUMBERS: '111' });
+  Object.assign(config, { HOST_WABA_ID: '222', HOST_ACCESS_TOKEN: 'EAAG_token_hote_refuse', SALES_WHATSAPP_NUMBERS: '111' });
   const token = (await getNumberWithToken(n.body.id)).token;
   delete config.HOST_WABA_ID; delete config.HOST_ACCESS_TOKEN; delete config.SALES_WHATSAPP_NUMBERS;
-  expect(token).toBe('EAAG_token_permanent');
+  expect(token).toBe('EAAG_token_permanent_du_numero');
+});
+
+describe('admin : connecter un numéro existant', () => {
+  const ADMIN = { Authorization: 'Bearer admin_token_de_test_0123456789' };
+
+  test('relie le numéro au marchand désigné par e-mail, token vérifié et chiffré', async () => {
+    const { getNumberWithToken } = require('../src/services/conversations');
+    await registerMerchant('BOUTIQUE TEST', 'boutique@test.cd');
+    const meta = mockMeta({ wabas: { 333: ['111'] } });
+    const res = await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN)
+      .send({ email: 'Boutique@test.cd', phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_permanent_du_numero' });
+    meta.restore();
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ phone_number_id: '111', waba_id: '333', webhook_subscribed: true, connected_via: 'manual' });
+    expect(res.body.access_token_encrypted).toBeUndefined();
+    expect(meta.calls.some((c) => c.url.includes('333/subscribed_apps'))).toBe(true);
+    const { rows: [row] } = await db.query("SELECT id, access_token_encrypted FROM whatsapp_numbers WHERE phone_number_id = '111'");
+    expect(row.access_token_encrypted).not.toContain('EAAG');
+    expect((await getNumberWithToken(row.id)).token).toBe('EAAG_token_permanent_du_numero');
+  });
+
+  test('refuse sans jeton admin, e-mail inconnu, ou numéro déjà pris par un autre marchand', async () => {
+    const body = { email: 'x@test.cd', phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_permanent_du_numero' };
+    expect((await request(app).post('/api/v1/admin/whatsapp-numbers').send(body)).status).toBe(401);
+    expect((await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN).send(body)).status).toBe(400);
+
+    const a = await registerMerchant('A', 'a@test.cd');
+    await registerMerchant('B', 'b@test.cd');
+    const meta = mockMeta({ wabas: { 333: ['111'] } });
+    await request(app).post('/api/v1/whatsapp-numbers').set(a.auth).send({ phone_number_id: '111', waba_id: '333', access_token: body.access_token });
+    const taken = await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN).send({ ...body, email: 'b@test.cd' });
+    meta.restore();
+    expect(taken.status).toBe(409);
+  });
 });
