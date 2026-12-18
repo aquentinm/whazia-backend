@@ -367,6 +367,38 @@ describe('admin : connecter un numéro existant', () => {
     expect((await getNumberWithToken(row.id)).token).toBe('EAAG_token_permanent_du_numero');
   });
 
+  test('WABA saisi non confirmé par Meta : abonnement tenté quand même, détail des échecs affiché', async () => {
+    await registerMerchant('Whazia', 'whazia@test.cd');
+    // Le token lit le numéro 111, mais aucun WABA connu de Meta ne le liste.
+    const meta = mockMeta({ wabas: { 999: ['555'] }, debugFails: true });
+    const ok = await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN)
+      .send({ email: 'whazia@test.cd', phone_number_id: '111', waba_id: '444', access_token: 'EAAG_token_permanent_du_numero' });
+    meta.restore();
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ waba_id: '444', webhook_subscribed: true, warning: null });
+    expect(meta.calls.some((c) => c.method === 'POST' && c.url.includes('444/subscribed_apps'))).toBe(true);
+
+    const meta2 = mockMeta({ wabas: { 999: ['555'] }, debugFails: true, subscribeFails: true });
+    const ko = await request(app).post('/api/v1/admin/whatsapp-numbers').set(ADMIN)
+      .send({ email: 'whazia@test.cd', phone_number_id: '111', waba_id: '444', access_token: 'EAAG_token_permanent_du_numero' });
+    meta2.restore();
+    expect(ko.status).toBe(201);
+    expect(ko.body.webhook_subscribed).toBe(false);
+    expect(ko.body.warning).toMatch(/introuvable/);
+    expect(ko.body.failures.some((f) => f.startsWith('444/subscribed_apps (saisi)'))).toBe(true);
+  });
+
+  test('côté marchand, un WABA saisi non confirmé n\'est jamais abonné ni enregistré', async () => {
+    const a = await registerMerchant('M');
+    const meta = mockMeta({ wabas: { 999: ['555'] }, debugFails: true });
+    const res = await request(app).post('/api/v1/whatsapp-numbers').set(a.auth)
+      .send({ phone_number_id: '111', waba_id: '444', access_token: 'EAAG_token_permanent_du_numero' });
+    meta.restore();
+    expect(res.body.waba_id).toBeNull();
+    expect(res.body.failures).toBeUndefined();
+    expect(meta.calls.some((c) => c.url.includes('444/subscribed_apps'))).toBe(false);
+  });
+
   test('refuse sans jeton admin, e-mail inconnu, ou numéro déjà pris par un autre marchand', async () => {
     const body = { email: 'x@test.cd', phone_number_id: '111', waba_id: '333', access_token: 'EAAG_token_permanent_du_numero' };
     expect((await request(app).post('/api/v1/admin/whatsapp-numbers').send(body)).status).toBe(401);
