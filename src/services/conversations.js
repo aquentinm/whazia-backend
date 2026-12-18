@@ -223,13 +223,18 @@ async function runAgent(conversation, number, incomingWaMessageId) {
 // reçoit jamais les messages des clients.
 const ACTIVE = `NOT (connected_via = 'hosted' AND pin_encrypted IS NULL)`;
 
-async function handleIncomingMessage({ phoneNumberId, contact, msg }) {
+async function handleIncomingMessage({ phoneNumberId, contact, msg, entryWabaId }) {
   const { rows: [numberRow] } = await db.query(
-    `SELECT id FROM whatsapp_numbers WHERE phone_number_id = $1 AND ${ACTIVE}`, [phoneNumberId],
+    `SELECT id, waba_id FROM whatsapp_numbers WHERE phone_number_id = $1 AND ${ACTIVE}`, [phoneNumberId],
   );
   if (!numberRow) {
     logger.warn({ phoneNumberId }, 'message pour un numéro non connecté, ignoré');
     return;
+  }
+  // Contrôle de cohérence (journal seulement, pour ne couper aucun numéro dont le
+  // WABA enregistré serait inexact) : le WABA émetteur doit être celui du numéro.
+  if (entryWabaId && numberRow.waba_id && String(entryWabaId) !== String(numberRow.waba_id)) {
+    logger.warn({ phoneNumberId, entryWabaId, wabaId: numberRow.waba_id }, 'message reçu d\'un autre WABA que celui du numéro');
   }
 
   const customerWaId = msg.from;
@@ -326,7 +331,7 @@ async function processWebhook(payload) {
       }
       for (const msg of value.messages ?? []) {
         const contact = (value.contacts ?? []).find((c) => c.wa_id === msg.from);
-        await handleIncomingMessage({ phoneNumberId, contact, msg })
+        await handleIncomingMessage({ phoneNumberId, contact, msg, entryWabaId: entry.id })
           .catch((err) => logger.error({ err, msgId: msg.id }, 'message entrant non traité'));
       }
     }

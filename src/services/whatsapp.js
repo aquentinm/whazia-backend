@@ -147,6 +147,12 @@ async function registerNumber({ phoneNumberId, token, pin }) {
   return graph('POST', `${phoneNumberId}/register`, token, { messaging_product: 'whatsapp', pin });
 }
 
+// Désenregistre le numéro de la Cloud API : il cesse d'envoyer et de recevoir
+// des messages via Whazia, et peut être réenregistré ailleurs.
+async function deregisterNumber({ phoneNumberId, token }) {
+  return graph('POST', `${phoneNumberId}/deregister`, token);
+}
+
 // --- Numéros hébergés sur le WABA de Whazia (connexion par code SMS) ---
 // Ajoute un numéro au WABA ; verified_name = nom affiché aux clients (validé par Meta).
 async function addPhoneNumber({ wabaId, token, cc, number, verifiedName }) {
@@ -278,5 +284,5 @@ async function downloadMedia({ mediaId, token, maxBytes = 16 * 1024 * 1024 }) {
 
 module.exports = {
   verifySignature, sendText, sendCtaUrl, linkToButton, markReadWithTyping, fetchPhoneNumber, subscribeApp, findWabaId, messageToText, downloadMedia,
-  exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber, addPhoneNumber, requestCode, verifyCode,
+  exchangeCode, wabaIdsFromToken, listPhoneNumbers, registerNumber, deregisterNumber, addPhoneNumber, requestCode, verifyCode,
 };
