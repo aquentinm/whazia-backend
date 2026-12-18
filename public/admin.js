@@ -8,9 +8,10 @@
     const t = $('#toast');
     t.textContent = msg;
     t.className = `toast${isError ? ' error' : ''}`;
+    t.style.whiteSpace = 'pre-line';
     t.hidden = false;
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
+    toast.timer = setTimeout(() => { t.hidden = true; }, isError ? 30000 : 5000);
   }
 
   async function api(method, path, body) {
@@ -128,7 +129,7 @@
     try {
       const n = await api('POST', '/whatsapp-numbers', body);
       f.access_token.value = '';
-      toast(n.warning || `Numéro ${n.display_phone_number || n.phone_number_id} connecté.`, Boolean(n.warning));
+      toast(n.warning ? [n.warning, ...(n.failures || [])].join('\n') : `Numéro ${n.display_phone_number || n.phone_number_id} connecté et abonné aux messages.`, Boolean(n.warning));
     } catch (err) { toast(err.message, true); } finally { submit.disabled = false; }
   });
   $('#logout').addEventListener('click', logout);

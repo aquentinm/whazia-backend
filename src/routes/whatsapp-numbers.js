@@ -38,8 +38,19 @@ const connectSchema = z.object({
 
 // Retrouve le WABA puis abonne l'app à ses webhooks. N'échoue jamais : renvoie
 // un avertissement lisible et la trace pour le diagnostic.
-async function linkWaba({ phoneNumberId, token, hint, businessId }) {
+// trustHint (administration seulement) : si Meta ne confirme pas le WABA saisi, on
+// tente quand même de l'abonner ; seul un abonnement accepté par Meta l'enregistre.
+async function linkWaba({ phoneNumberId, token, hint, businessId, trustHint = false }) {
   const { wabaId, trace } = await whatsapp.findWabaId({ phoneNumberId, token, hint, businessId });
+  if (!wabaId && trustHint && hint) {
+    try {
+      await whatsapp.subscribeApp({ wabaId: hint, token });
+      trace.push({ step: `${hint}/subscribed_apps (saisi)`, ok: true });
+      return { wabaId: String(hint), subscribed: true, warning: null, trace };
+    } catch (err) {
+      trace.push({ step: `${hint}/subscribed_apps (saisi)`, ok: false, error: err.message, code: err.meta?.code });
+    }
+  }
   if (!wabaId) {
     logger.warn({ phoneNumberId, trace }, 'WABA introuvable');
     return {
@@ -145,20 +156,22 @@ async function loadOwnNumber(req) {
 // Connecte un numéro WhatsApp Cloud API déjà enregistré chez Meta : on vérifie le
 // token auprès de Meta, on abonne l'app aux webhooks du WABA, puis on stocke le token
 // chiffré. Sert à la route du marchand et à l'administration (/admin).
-async function connectExisting(merchantId, { phone_number_id: phoneNumberId, waba_id: wabaId, business_id: businessId, access_token: token }) {
+async function connectExisting(merchantId, { phone_number_id: phoneNumberId, waba_id: wabaId, business_id: businessId, access_token: token }, { admin = false } = {}) {
   // Le WABA saisi n'est qu'un indice : seul un WABA confirmé par Meta est enregistré.
   await assertFree(phoneNumberId, merchantId);
 
   const info = await whatsapp.fetchPhoneNumber({ phoneNumberId, token });
 
-  const { wabaId: resolvedWaba, subscribed, warning } = await linkWaba({
-    phoneNumberId, token, hint: wabaId, businessId,
+  const { wabaId: resolvedWaba, subscribed, warning, trace } = await linkWaba({
+    phoneNumberId, token, hint: wabaId, businessId, trustHint: admin,
   });
 
   const row = await saveNumber(merchantId, {
     phoneNumberId, wabaId: resolvedWaba ?? null, display: info.display_phone_number, token, subscribed,
   });
-  return { ...row, warning };
+  // L'administration voit le détail des appels Meta en échec, pour le diagnostic.
+  const failures = admin && warning ? trace.filter((t) => !t.ok).map((t) => `${t.step} : ${t.error}`) : undefined;
+  return { ...row, warning, ...(failures ? { failures } : {}) };
 }
 
 router.post('/', validate(connectSchema), async (req, res) => {

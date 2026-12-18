@@ -105,7 +105,7 @@ router.post('/whatsapp-numbers', validate(connectNumberSchema), async (req, res)
   const { email, ...number } = req.body;
   const { rows: [m] } = await db.query('SELECT id FROM merchants WHERE lower(email) = $1', [email]);
   if (!m) throw new HttpError(400, 'Aucun marchand avec cet e-mail');
-  res.status(201).json(await whatsappNumbers.connectExisting(m.id, number));
+  res.status(201).json(await whatsappNumbers.connectExisting(m.id, number, { admin: true }));
 });
 
 module.exports = router;
