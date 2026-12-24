@@ -17,11 +17,11 @@ function privacyPage(_req, res) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Politique de confidentialité — ${company}</title>
-  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top"><a class="brand" href="/" style="text-decoration:none"><img class="logo" src="/logo.svg" alt="">${company}</a></header>
+<header class="top"><a class="brand" href="/" style="text-decoration:none"><img class="logo" src="/logo.png" alt="">${company}</a></header>
 <main class="doc">
 <h1>Politique de confidentialité</h1>
 <p>Dernière mise à jour : ${updated}</p>

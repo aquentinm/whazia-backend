@@ -21,11 +21,11 @@ function page(res, status, { title, body }) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>${esc(title)} — ${esc(config.COMPANY_NAME)}</title>
-  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top"><a class="brand" href="/" style="text-decoration:none"><img class="logo" src="/logo.svg" alt="">${esc(config.COMPANY_NAME)}</a></header>
+<header class="top"><a class="brand" href="/" style="text-decoration:none"><img class="logo" src="/logo.png" alt="">${esc(config.COMPANY_NAME)}</a></header>
 <main class="doc" style="text-align:center;max-width:520px">
 <img src="/julie-avatar.svg" alt="" width="72" height="72" style="margin-top:24px">
 <h1>${esc(title)}</h1>
