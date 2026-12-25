@@ -317,14 +317,14 @@ describe('liens de paiement GoesPay', () => {
   test('chaque formule renvoie vers son lien ; confirmation par l’admin', async () => {
     const b = await getBilling();
     expect(b).toMatchObject({ payment_provider: 'goespay', fixed_amount: true });
-    expect(b.plans.find((p) => p.id === 'starter').payment_url).toBe('https://goespay.io/pay/B2KVRT7T');
+    expect(b.plans.find((p) => p.id === 'starter').payment_url).toBe('https://goespay.io/pay/KZXJNMHG');
 
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', months: 6 });
     expect(c.body).toMatchObject({
-      status: 'pending', provider: 'goespay', amount: 11900, months: 1, payment_url: 'https://goespay.io/pay/B2KVRT7T',
+      status: 'pending', provider: 'goespay', amount: 11900, months: 1, payment_url: 'https://goespay.io/pay/KZXJNMHG',
     });
     expect(c.body.instructions).toContain(c.body.reference);
-    expect((await getBilling()).pending_payment.payment_url).toBe('https://goespay.io/pay/B2KVRT7T');
+    expect((await getBilling()).pending_payment.payment_url).toBe('https://goespay.io/pay/KZXJNMHG');
 
     await request(app).post(`/api/v1/admin/payments/${c.body.id}/confirm`).set(ADMIN).send({});
     expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter', conversations: 100 } });
@@ -422,7 +422,7 @@ describe('Chariow (activation automatique)', () => {
   test('formule sans produit Chariow : repli sur le lien GoesPay', async () => {
     config.CHARIOW_PRODUCT_BUSINESS = undefined;
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
-    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/YS2XWNZM' });
+    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/GMR6KZS6' });
     expect(calls).toHaveLength(0);
   });
 

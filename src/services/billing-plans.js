@@ -2,17 +2,17 @@
 // Le dépassement est facturé OVERAGE_PRICE par conversation.
 const PLANS = {
   starter: {
-    id: 'starter', name: 'Starter', price: 11900, conversations: 100, payment_url: 'https://goespay.io/pay/B2KVRT7T',
+    id: 'starter', name: 'Starter', price: 11900, conversations: 100, payment_url: 'https://goespay.io/pay/KZXJNMHG',
   },
   business: {
-    id: 'business', name: 'Business', price: 34900, conversations: 300, payment_url: 'https://goespay.io/pay/YS2XWNZM',
+    id: 'business', name: 'Business', price: 34900, conversations: 300, payment_url: 'https://goespay.io/pay/GMR6KZS6',
   },
 };
 
 // Formules retirées de la vente : un abonné garde son quota jusqu'à la fin de la
 // période payée, puis choisit une formule en vente. Le suffixe _2026 distingue les
 // anciennes Starter et Business des nouvelles (migration 012). Pas de lien pour
-// pro et business_2026 : ces liens GoesPay servent aux nouvelles formules.
+// pro et business_2026 : leurs liens GoesPay n'affichaient pas le bon montant.
 const LEGACY_PLANS = {
   starter_2026: {
     id: 'starter_2026', name: 'Starter', price: 9900, conversations: 150, legacy: true, payment_url: 'https://goespay.io/pay/ZGXDSMM2',
