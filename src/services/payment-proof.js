@@ -158,8 +158,7 @@ async function submitProof({ merchantId, paymentId, data, now = new Date() }) {
     reasons.push(...await checkHistory({ payment, ref, hash }, c));
     // Argent annoncé par GoesPay : preuve suffisante. Si les notifications sont en service,
     // une capture seule ne suffit plus : l'abonnement s'activera à l'arrivée de la notification.
-    const read = Date.parse(`${receipt?.date_heure?.slice(0, 16)}Z`);
-    const paid = reasons.length === 0 && await notices.claimNotice({ payment, ref, readAt: read }, c);
+    const paid = reasons.length === 0 && await notices.claimNotice({ payment, ref }, c);
     const wait = reasons.length === 0 && !paid && await notices.active(c);
     if (wait) reasons.push("pas encore de notification GoesPay ; l'abonnement s'activera seul à son arrivée");
     const ok = reasons.length === 0;

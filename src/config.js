@@ -96,6 +96,9 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay']).default('goespay'),
   // Capture du reçu (GoesPay, manuel) : activation d'après la capture, plafonnée le temps du contrôle.
   GOESPAY_SENDER_DOMAIN: z.string().trim().min(4).default('goespay.io'), // domaine des e-mails d'encaissement
+  // À activer seulement si une vente par lien GoesPay produit bien un e-mail « Deposit successfully completed »
+  // du montant exact : ces e-mails peuvent aussi annoncer une simple recharge du portefeuille.
+  GOESPAY_DEPOSITS_ARE_SALES: z.stringbool().default(false),
   RECEIPT_AUTO_ACTIVATE: z.stringbool().default(true),
   RECEIPT_PAYEES: z.string().default('GoesPay'), // bénéficiaires acceptés, séparés par des virgules (nom affiché sur vos reçus)
   RECEIPT_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),

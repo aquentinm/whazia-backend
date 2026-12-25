@@ -52,7 +52,7 @@
     const [pending, merchants, proofs, notices] = await Promise.all([
       api('GET', '/payments?status=pending'), api('GET', '/merchants'), api('GET', '/payments?proof=accepted'), api('GET', '/notices'),
     ]);
-    const NOTICE = { matched: 'Rattaché', unmatched: 'À identifier', ignored: 'Ignoré', unauthenticated: 'Refusé', error: 'Illisible' };
+    const NOTICE = { matched: 'Rattaché', unmatched: 'À identifier', ignored: 'Ignoré', unauthenticated: 'Refusé' };
     $('#notices').replaceChildren(...(notices.recent.length ? notices.recent.map((n) => el('tr', {},
       el('td', {}, el('strong', { textContent: n.amount ? fcfa(n.amount) : 'E-mail' }), el('div', { className: 'sub', textContent: day(n.received_at) })),
       el('td', {}, n.merchant_name || '', el('div', { className: 'sub', textContent: n.reference || '' })),
