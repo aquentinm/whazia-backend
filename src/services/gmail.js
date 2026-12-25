@@ -181,6 +181,7 @@ const SKIP_LABELS = ['SPAM', 'TRASH', 'DRAFT', 'CATEGORY_PROMOTIONS', 'CATEGORY_
 function skipReason(msg, from, own) {
   if (!from.email.includes('@')) return 'expéditeur illisible';
   if (from.email === own) return 'envoyé par Whazia';
+  if (new RegExp(`[@.]${config.GOESPAY_SENDER_DOMAIN.replaceAll('.', '\\.')}$`, 'i').test(from.email)) return 'notification de paiement';
   if (/(^|[._-])(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce|notifications?)([._+-]|@)/i.test(from.email)) return 'adresse automatique';
   const label = (msg.labelIds || []).find((l) => SKIP_LABELS.includes(l));
   if (label) return `catégorie ${label}`;
@@ -355,6 +356,6 @@ async function pollInbox() {
 }
 
 module.exports = {
-  configured, canSend, sendPlain, status, authUrl, handleCallback, disconnect, pollInbox, bodyText, skipReason, parseAddress,
+  gmail, header, getSetting, configured, canSend, sendPlain, status, authUrl, handleCallback, disconnect, pollInbox, bodyText, skipReason, parseAddress,
   _reset: () => { accessCache = null; },
 };

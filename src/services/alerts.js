@@ -80,4 +80,14 @@ function paymentProof({ payment, merchant, receipt, reasons, activated }) {
   });
 }
 
-module.exports = { paymentProof, sendAlert, whatsappHandoff, emailHandoff };
+function unmatchedPayment({ notice, reason }) {
+  const amount = `${notice.amount.toLocaleString('fr-FR')} FCFA`;
+  return sendAlert({
+    subject: `Paiement de ${amount} reçu, client à identifier`,
+    text: `GoesPay annonce un paiement de ${amount}, mais Whazia n'a pas pu le rattacher à un client : ${reason}.\n`
+      + `Référence : ${notice.reference || 'absente'}\n\n`
+      + `Si le client envoie la capture de son reçu, le rattachement se fera tout seul. Sinon : ${site() ? `${site()}/admin` : 'la page /admin de Whazia'}`,
+  });
+}
+
+module.exports = { unmatchedPayment, paymentProof, sendAlert, whatsappHandoff, emailHandoff };

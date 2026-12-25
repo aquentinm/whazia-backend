@@ -27,7 +27,10 @@ async function main() {
   // Julie répond aux e-mails de l'adresse de contact (si Gmail est configuré).
   const gmail = require('./services/gmail');
   if (gmail.configured()) {
-    const poll = () => gmail.pollInbox().catch((err) => logger.error({ err }, 'boîte Gmail non relevée'));
+    // Encaissements GoesPay d'abord : ils activent les abonnements.
+    const { pollNotices } = require('./services/payment-notices');
+    const poll = () => pollNotices().catch((err) => logger.error({ err }, 'notifications GoesPay non relevées'))
+      .then(() => gmail.pollInbox()).catch((err) => logger.error({ err }, 'boîte Gmail non relevée'));
     setTimeout(poll, 15000).unref();
     setInterval(poll, config.GMAIL_POLL_SECONDS * 1000).unref();
   }

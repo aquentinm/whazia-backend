@@ -19,7 +19,7 @@ const fcfa = (n) => `${n.toLocaleString('fr-FR').replace(/ | /g, ' ')} FCFA`;
 const nb = (n) => n.toLocaleString('fr-FR').replace(/ | /g, ' ');
 
 // Moyen de paiement réellement branché, pour que Julie n'affirme rien de faux.
-const RECEIPT_FACT = "Paiement par Mobile Money, sur une page de paiement sécurisée ouverte depuis l'espace marchand. Après avoir payé, le marchand envoie la capture de son reçu dans la rubrique « Abonnement » (bouton « Envoyer la capture du reçu »). Si le reçu est lisible et concorde, l'abonnement s'active aussitôt ; sinon, l'équipe vérifie sous 24 h ouvrées. Ne promets pas une activation sans capture. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
+const RECEIPT_FACT = "Paiement par Mobile Money, sur une page de paiement sécurisée ouverte depuis l'espace marchand. Après avoir payé, le marchand envoie la capture de son reçu dans la rubrique « Abonnement » (bouton « Envoyer la capture du reçu »). L'abonnement s'active automatiquement dès que le paiement est vérifié ; en cas de doute, l'équipe s'en charge sous 24 h ouvrées. Ne promets pas un délai exact. Ne promets pas une activation sans capture. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
 function paymentFact() {
   switch (config.PAYMENT_PROVIDER) {
     case 'chariow':

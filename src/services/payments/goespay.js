@@ -9,7 +9,7 @@ function paymentUrl(payment) {
 function instructions(payment) {
   const amount = payment.amount.toLocaleString('fr-FR');
   return `Payez ${amount} FCFA avec le bouton « Payer », puis envoyez ici la capture du reçu, avec le montant, la date et la référence de la transaction bien visibles. `
-    + "Si tout concorde, votre abonnement s'active aussitôt ; sinon, l'équipe le vérifie sous 24 h ouvrées. "
+    + "Votre abonnement s'active automatiquement dès que le paiement est vérifié ; en cas de doute, l'équipe s'en charge sous 24 h ouvrées. "
     + `Référence Whazia : ${payment.reference}.`;
 }
 

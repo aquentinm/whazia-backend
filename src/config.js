@@ -95,6 +95,7 @@ const schema = z.object({
   // manual (virement Mobile Money confirmé par l'admin) ou pawapay (automatique)
   PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay']).default('goespay'),
   // Capture du reçu (GoesPay, manuel) : activation d'après la capture, plafonnée le temps du contrôle.
+  GOESPAY_SENDER_DOMAIN: z.string().trim().min(4).default('goespay.io'), // domaine des e-mails d'encaissement
   RECEIPT_AUTO_ACTIVATE: z.stringbool().default(true),
   RECEIPT_PAYEES: z.string().default('GoesPay'), // bénéficiaires acceptés, séparés par des virgules (nom affiché sur vos reçus)
   RECEIPT_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),

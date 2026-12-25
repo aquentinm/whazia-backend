@@ -59,6 +59,8 @@ router.get('/payments', async (req, res) => {
   res.json(rows);
 });
 
+router.get('/notices', async (_req, res) => res.json(await require('../services/payment-notices').status()));
+
 // Capture envoyée par le marchand, et contrôle des abonnements activés d'après elle.
 router.get('/payments/:id/proof', async (req, res) => {
   const { rows: [p] } = await db.query('SELECT proof_image, proof_mime FROM payments WHERE id = $1', [req.params.id]);

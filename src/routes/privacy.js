@@ -33,7 +33,7 @@ function privacyPage(_req, res) {
   <li><strong>Données des marchands</strong> : nom de la boutique, secteur, adresse email, mot de passe (conservé uniquement sous forme chiffrée irréversible), informations de la boutique et catalogue qu’ils saisissent, identifiants de leur numéro WhatsApp Business et jeton d’accès Meta (conservé chiffré).</li>
   <li><strong>Données des clients qui écrivent à un marchand sur WhatsApp</strong> : numéro de téléphone WhatsApp, nom de profil WhatsApp, contenu des messages échangés, date et statut de distribution des messages.</li>
 </ul>
-<p>Les paiements ont lieu chez un prestataire externe. Si vous nous envoyez la capture d’un reçu pour activer votre abonnement, l’image est lue automatiquement (Anthropic), puis supprimée après 90 jours ; le montant, la date, le bénéficiaire et la référence sont conservés. Nous ne collectons aucun code ni numéro de carte et nous ne vendons aucune donnée.</p>
+<p>Les paiements ont lieu chez un prestataire externe. Si vous nous envoyez la capture d’un reçu pour activer votre abonnement, l’image est lue automatiquement (Anthropic), puis supprimée après 90 jours ; le montant, la date, le bénéficiaire et la référence sont conservés. Les e-mails d’encaissement de notre prestataire de paiement sont lus de la même façon ; nous en gardons le montant, la date, la référence et le numéro du payeur. Nous ne collectons aucun code ni numéro de carte et nous ne vendons aucune donnée.</p>
 
 <h2>2. Pourquoi nous les utilisons</h2>
 <ul>

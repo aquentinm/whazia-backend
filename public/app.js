@@ -478,9 +478,8 @@
     $('#pending-link').hidden = !p.payment_url;
     if (p.payment_url) $('#pending-link').href = p.payment_url;
     $('#proof-box').hidden = !p.accepts_proof;
-    $('#pending-refresh').hidden = Boolean(p.accepts_proof);
     $('#proof-state').textContent = p.proof_status === 'review'
-      ? "Capture reçue : l'équipe la vérifie sous 24 h ouvrées. Image floue ou incomplète ? Envoyez-en une autre."
+      ? "Capture reçue, vérification du paiement en cours (24 h ouvrées au plus). Image floue ou incomplète ? Envoyez-en une autre."
       : '';
   }
 

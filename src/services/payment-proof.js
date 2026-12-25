@@ -6,6 +6,7 @@ const logger = require('../logger');
 const { HttpError } = require('../lib/http-error');
 const billing = require('./billing');
 const alerts = require('./alerts');
+const notices = require('./payment-notices');
 
 // GoesPay ne prévient pas Whazia d'un paiement : le marchand envoie la capture de son reçu.
 // Le modèle ne fait que lire le reçu ; les règles ci-dessous décident. Une capture se falsifie :
@@ -150,26 +151,35 @@ async function submitProof({ merchantId, paymentId, data, now = new Date() }) {
   const ref = normalizeRef(receipt?.reference) || null;
 
   // Un envoi à la fois : ni reçu partagé entre deux comptes, ni plafond du jour dépassé.
-  const activated = await db.withTransaction(async (c) => {
+  const { activated, waiting, paid } = await db.withTransaction(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK_ID]);
     const { rows: [fresh] } = await c.query('SELECT status FROM payments WHERE id = $1 FOR UPDATE', [paymentId]);
     if (fresh.status !== 'pending') throw new HttpError(409, "Ce paiement n'attend plus de capture");
     reasons.push(...await checkHistory({ payment, ref, hash }, c));
+    // Argent annoncé par GoesPay : preuve suffisante. Si les notifications sont en service,
+    // une capture seule ne suffit plus : l'abonnement s'activera à l'arrivée de la notification.
+    const read = Date.parse(`${receipt?.date_heure?.slice(0, 16)}Z`);
+    const paid = reasons.length === 0 && await notices.claimNotice({ payment, ref, readAt: read }, c);
+    const wait = reasons.length === 0 && !paid && await notices.active(c);
+    if (wait) reasons.push("pas encore de notification GoesPay ; l'abonnement s'activera seul à son arrivée");
     const ok = reasons.length === 0;
     await c.query(
       `UPDATE payments SET proof_status = $2, proof_ref = $3, proof_hash = $4, proof_data = $5, proof_reasons = $6,
          proof_image = $7, proof_mime = $8, proof_at = $9, probation_until = $10 WHERE id = $1`,
-      [paymentId, ok ? 'accepted' : 'review', ref, hash, receipt, reasons, image, mediaType, now,
-        ok ? new Date(now.getTime() + config.PROBATION_DAYS * billing.DAY) : null],
+      [paymentId, paid ? 'verified' : ok ? 'accepted' : 'review', ref, hash, receipt, reasons, image, mediaType, now,
+        ok && !paid ? new Date(now.getTime() + config.PROBATION_DAYS * billing.DAY) : null],
     );
-    if (ok) await billing.completePayment(paymentId, { providerRef: ref, note: 'activé sur capture, à contrôler', now, client: c });
-    return ok;
+    if (ok) await billing.completePayment(paymentId, { providerRef: ref, note: paid ? 'confirmé par notification GoesPay' : 'activé sur capture, à contrôler', now, client: c });
+    return { activated: ok, waiting: wait, paid };
   });
 
   const { rows: [m] } = await db.query('SELECT name, email FROM merchants WHERE id = $1', [merchantId]);
-  // Sans attendre l'e-mail : le marchand a sa réponse tout de suite.
-  alerts.paymentProof({ payment, merchant: m, receipt, reasons, activated })
+  // Sans attendre l'e-mail : le marchand a sa réponse tout de suite. Argent confirmé : rien à contrôler.
+  if (!paid) alerts.paymentProof({ payment, merchant: m, receipt, reasons, activated })
     .catch((err) => logger.error({ err: err.message, paymentId }, 'alerte de paiement non envoyée'));
+  if (waiting) {
+    return { result: 'review', message: "Reçu bien lu. Votre abonnement s'activera tout seul dès que GoesPay confirmera le paiement, en général en quelques minutes." };
+  }
   return activated
     ? { result: 'activated', message: 'Reçu vérifié : votre abonnement est actif. Merci !' }
     : { result: 'review', message: "Capture bien reçue. Notre équipe la vérifie sous 24 h ouvrées et active votre abonnement dès que le paiement est confirmé. Si l'image est floue ou incomplète, vous pouvez en envoyer une autre." };

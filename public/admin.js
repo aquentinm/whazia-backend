@@ -49,9 +49,15 @@
   };
 
   async function load() {
-    const [pending, merchants, proofs] = await Promise.all([
-      api('GET', '/payments?status=pending'), api('GET', '/merchants'), api('GET', '/payments?proof=accepted'),
+    const [pending, merchants, proofs, notices] = await Promise.all([
+      api('GET', '/payments?status=pending'), api('GET', '/merchants'), api('GET', '/payments?proof=accepted'), api('GET', '/notices'),
     ]);
+    const NOTICE = { matched: 'Rattaché', unmatched: 'À identifier', ignored: 'Ignoré', unauthenticated: 'Refusé', error: 'Illisible' };
+    $('#notices').replaceChildren(...(notices.recent.length ? notices.recent.map((n) => el('tr', {},
+      el('td', {}, el('strong', { textContent: n.amount ? fcfa(n.amount) : 'E-mail' }), el('div', { className: 'sub', textContent: day(n.received_at) })),
+      el('td', {}, n.merchant_name || '', el('div', { className: 'sub', textContent: n.reference || '' })),
+      el('td', {}, NOTICE[n.status], el('div', { className: 'sub', textContent: n.detail || '' })),
+    )) : [el('tr', {}, el('td', { className: 'empty', textContent: 'Aucune notification reçue.' }))]));
     $('#proofs').replaceChildren(...(proofs.length ? proofs.map((p) => el('tr', {},
       el('td', {}, el('strong', { textContent: p.proof_ref || p.reference }), el('div', { className: 'sub', textContent: day(p.completed_at) })),
       el('td', {}, p.merchant_name, el('div', { className: 'sub', textContent: p.merchant_email })),
