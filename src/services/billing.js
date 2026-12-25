@@ -95,10 +95,19 @@ async function getState(merchantId, now = new Date(), q = db) {
   const overage = Math.max(0, used - plan.conversations);
   const due = await unbilledOverage(sub, now, status === 'expired', q);
   const running = status !== 'expired';
+  // Activé sur capture, argent pas encore contrôlé : nouvelles conversations plafonnées.
+  const { rows: [probation] } = await q.query(
+    `SELECT completed_at, probation_until FROM payments
+     WHERE merchant_id = $1 AND proof_status = 'accepted' AND probation_until > $2 ORDER BY completed_at DESC LIMIT 1`,
+    [merchantId, now],
+  );
+  const probationLimit = Math.ceil((plan.conversations * config.PROBATION_QUOTA_PERCENT) / 100);
+  const held = Boolean(probation) && (await countUsage(merchantId, probation.completed_at, null, q)) >= probationLimit;
   let alert = null;
   if (status === 'expired') alert = 'expired';
   else if (status === 'past_due') alert = 'past_due';
   else if (paidUntil - now < DAY) alert = 'renew_tomorrow';
+  else if (held) alert = 'probation_quota';
   else if (overage > 0) alert = 'over_quota';
   else if (used >= 0.8 * plan.conversations) alert = 'near_quota';
   else if (paidUntil - now < 5 * DAY) alert = 'renew_soon';
@@ -111,7 +120,7 @@ async function getState(merchantId, now = new Date(), q = db) {
     usage: { used, included: plan.conversations, overage, period_start: cycle.start, period_end: cycle.end },
     alert,
     // Au-delà du quota, l'agent continue : le dépassement est facturé au renouvellement.
-    can_start_conversation: running,
+    can_start_conversation: running && !held,
     can_continue_conversation: running,
     overage_due: { units: due.units, amount: due.units * config.OVERAGE_PRICE },
     _sub: sub,
@@ -142,7 +151,8 @@ function newReference() {
 }
 
 const PAYMENT_FIELDS = `id, reference, plan, months, plan_amount, overage_units, overage_amount, amount, currency,
-  provider, provider_ref, checkout_url, phone, operator, status, failure_reason, created_at, completed_at`;
+  provider, provider_ref, checkout_url, phone, operator, status, failure_reason,
+  proof_status, created_at, completed_at`;
 
 // Crée un paiement (formule × mois + dépassements non facturés) et le lance chez le prestataire.
 async function createPayment({
@@ -192,8 +202,10 @@ async function createPayment({
 }
 
 // Applique un paiement reçu : prolonge l'abonnement. Idempotent.
-async function completePayment(paymentId, { providerRef = null, note = null, now = new Date() } = {}) {
-  return db.withTransaction(async (client) => {
+// client : transaction déjà ouverte par l'appelant.
+async function completePayment(paymentId, { providerRef = null, note = null, now = new Date(), client: tx = null } = {}) {
+  const run = tx ? (fn) => fn(tx) : (fn) => db.withTransaction(fn);
+  return run(async (client) => {
     const { rows: [p] } = await client.query('SELECT * FROM payments WHERE id = $1 FOR UPDATE', [paymentId]);
     if (!p) return null;
     if (p.status === 'completed') return p;
@@ -228,9 +240,9 @@ async function completePayment(paymentId, { providerRef = null, note = null, now
     }
     const { rows: [done] } = await client.query(
       `UPDATE payments SET status = 'completed', completed_at = $2, failure_reason = NULL,
-         provider_ref = COALESCE($3, provider_ref), note = COALESCE($4, note)
+         provider_ref = COALESCE($3, provider_ref), note = COALESCE($4, note), previous_sub = $5
        WHERE id = $1 RETURNING *`,
-      [paymentId, now, providerRef, note],
+      [paymentId, now, providerRef, note, sub],
     );
     logger.info({ paymentId, merchantId: p.merchant_id, plan: p.plan, amount: p.amount }, 'abonnement prolongé');
     return done;

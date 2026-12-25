@@ -465,7 +465,7 @@ describe('Chariow (activation automatique)', () => {
   test("Julie n'annonce l'activation automatique que si toutes les formules sont reliées", async () => {
     products = products.slice(0, 1);
     await chariow.refreshLinks({ force: true });
-    expect(buildSalesPrompt()).toContain('Ne promets pas une activation immédiate');
+    expect(buildSalesPrompt()).toContain('Ne promets pas une activation sans capture');
     products = [product('prd_starter', 'Starter', 11900), product('prd_biz', 'Business', 34900)];
     await chariow.refreshLinks({ force: true });
     expect(buildSalesPrompt()).toContain("s'active automatiquement");

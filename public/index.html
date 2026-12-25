@@ -293,6 +293,11 @@
           <p id="pending-text"></p>
           <a id="pending-link" class="button" target="_blank" rel="noopener" hidden>Payer</a>
           <button type="button" id="pending-refresh">Vérifier le paiement</button>
+          <div id="proof-box" hidden>
+            <input type="file" id="proof-file" accept="image/*" hidden>
+            <button type="button" id="proof-send">Envoyer la capture du reçu</button>
+            <p id="proof-state" class="hint" role="status"></p>
+          </div>
         </div>
         <details id="plans-box">
           <summary>Choisir ou renouveler une formule</summary>

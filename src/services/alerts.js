@@ -64,4 +64,20 @@ function emailHandoff({ sender, subject, lastMessage }) {
   });
 }
 
-module.exports = { sendAlert, whatsappHandoff, emailHandoff };
+function paymentProof({ payment, merchant, receipt, reasons, activated }) {
+  const amount = `${payment.amount.toLocaleString('fr-FR')} FCFA`;
+  const admin = site() ? `${site()}/admin` : 'la page /admin de Whazia';
+  const read = receipt
+    ? `Lu sur la capture : ${receipt.montant ?? '?'} ${receipt.devise ?? ''}, le ${receipt.date_heure ?? '?'}, bénéficiaire ${receipt.beneficiaire ?? '?'}, référence ${receipt.reference ?? '?'}.`
+    : "La capture n'a pas pu être lue.";
+  return sendAlert({
+    subject: activated ? `À contrôler : ${amount} de ${merchant.name}, abonnement activé` : `À valider : capture de ${amount} de ${merchant.name}`,
+    text: `${activated
+      ? `L'abonnement de ${merchant.name} (${merchant.email}) vient d'être activé d'après sa capture. Une capture peut être falsifiée : vérifiez que l'argent est bien sur votre compte GoesPay.`
+      : `${merchant.name} (${merchant.email}) a envoyé une capture qui n'a pas suffi à activer son abonnement.\nRaisons : ${reasons.join(' ; ')}.`}\n\n`
+      + `${read}\nRéférence Whazia : ${payment.reference}\n\n`
+      + `${activated ? "Argent reçu ou non, indiquez-le ici" : 'Voir la capture et décider'} : ${admin}`,
+  });
+}
+
+module.exports = { paymentProof, sendAlert, whatsappHandoff, emailHandoff };

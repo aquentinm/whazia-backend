@@ -7,6 +7,7 @@ const { validate } = require('../middleware/validate');
 const { HttpError } = require('../lib/http-error');
 const billing = require('../services/billing');
 const payments = require('../services/payments');
+const proof = require('../services/payment-proof');
 const gmail = require('../services/gmail');
 const whatsappNumbers = require('./whatsapp-numbers');
 
@@ -48,12 +49,29 @@ router.get('/merchants', async (_req, res) => {
 router.get('/payments', async (req, res) => {
   const status = ['pending', 'completed', 'failed', 'canceled'].includes(req.query.status) ? req.query.status : null;
   const { rows } = await db.query(
-    `SELECT p.*, m.name AS merchant_name, m.email AS merchant_email
+    `SELECT ${billing.PAYMENT_FIELDS.split(',').map((f) => `p.${f.trim()}`).join(', ')}, p.note, p.proof_ref, p.proof_data,
+       p.proof_reasons, p.probation_until, p.proof_image IS NOT NULL AS has_proof, m.name AS merchant_name, m.email AS merchant_email
      FROM payments p JOIN merchants m ON m.id = p.merchant_id
-     WHERE ($1::text IS NULL OR p.status = $1) ORDER BY p.created_at DESC LIMIT 200`,
-    [status],
+     WHERE ($1::text IS NULL OR p.status = $1) AND ($2::text IS NULL OR p.proof_status = $2)
+     ORDER BY p.created_at DESC LIMIT 200`,
+    [status, req.query.proof === 'accepted' ? 'accepted' : null],
   );
   res.json(rows);
+});
+
+// Capture envoyée par le marchand, et contrôle des abonnements activés d'après elle.
+router.get('/payments/:id/proof', async (req, res) => {
+  const { rows: [p] } = await db.query('SELECT proof_image, proof_mime FROM payments WHERE id = $1', [req.params.id]);
+  if (!p?.proof_image) throw new HttpError(404, 'Capture introuvable');
+  res.json({ image: `data:${p.proof_mime};base64,${p.proof_image.toString('base64')}` });
+});
+router.post('/payments/:id/proof/verify', async (req, res) => {
+  const p = await proof.verifyProof(req.params.id);
+  res.json({ id: p.id, proof_status: p.proof_status });
+});
+router.post('/payments/:id/proof/revoke', async (req, res) => {
+  const p = await proof.revokeProof(req.params.id);
+  res.json({ id: p.id, proof_status: p.proof_status });
 });
 
 const confirmSchema = z.object({

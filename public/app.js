@@ -425,6 +425,7 @@
     trial_quota_reached: ['bad', "Vous avez utilisé toutes les conversations de l'essai : l'agent ne répond plus aux nouveaux clients. Choisissez une formule pour continuer."],
     expired: ['bad', "Votre abonnement a expiré : l'agent ne répond plus. Renouvelez-le pour le réactiver."],
     past_due: ['', "Votre abonnement est échu. L'agent fonctionne encore quelques jours : renouvelez-le pour éviter l'interruption."],
+    probation_quota: ['bad', "Votre paiement est en cours de contrôle : l'agent ne répond plus aux nouveaux clients en attendant. L'équipe a été prévenue."],
     over_quota: ['', "Quota du mois dépassé : l'agent continue de répondre et les conversations en plus seront facturées au renouvellement."],
     near_quota: ['', 'Vous approchez du quota de conversations de votre formule.'],
     renew_soon: ['', 'Votre abonnement arrive bientôt à échéance.'],
@@ -476,7 +477,42 @@
       || `Paiement ${p.reference} de ${fcfa(p.amount)} en attente de confirmation.`;
     $('#pending-link').hidden = !p.payment_url;
     if (p.payment_url) $('#pending-link').href = p.payment_url;
+    $('#proof-box').hidden = !p.accepts_proof;
+    $('#pending-refresh').hidden = Boolean(p.accepts_proof);
+    $('#proof-state').textContent = p.proof_status === 'review'
+      ? "Capture reçue : l'équipe la vérifie sous 24 h ouvrées. Image floue ou incomplète ? Envoyez-en une autre."
+      : '';
   }
+
+  // Réduit la photo avant l'envoi : assez nette pour lire le reçu, assez légère pour le réseau mobile.
+  async function shrink(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { throw new Error('Image illisible : envoyez une capture au format JPG ou PNG.'); }
+    for (const [side, quality] of [[1800, 0.85], [1400, 0.75], [1000, 0.7]]) {
+      const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', quality).split(',')[1];
+      if (data.length < 950000) return data;
+    }
+    throw new Error('Image trop lourde : envoyez une capture plus petite.');
+  }
+  $('#proof-send').addEventListener('click', () => $('#proof-file').click());
+  $('#proof-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    await withButton($('#proof-send'), async () => {
+      $('#proof-state').textContent = 'Lecture du reçu en cours…';
+      try {
+        const r = await api('POST', `/billing/payments/${$('#pending-box').dataset.id}/proof`, { image: await shrink(file) });
+        toast(r.message);
+        await loadBilling();
+      } catch (err) { $('#proof-state').textContent = ''; throw err; }
+    });
+  });
 
   async function loadBilling() {
     billingData = await api('GET', '/billing');

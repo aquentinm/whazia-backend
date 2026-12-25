@@ -19,18 +19,17 @@ const fcfa = (n) => `${n.toLocaleString('fr-FR').replace(/ | /g, ' ')} FCFA`;
 const nb = (n) => n.toLocaleString('fr-FR').replace(/ | /g, ' ');
 
 // Moyen de paiement réellement branché, pour que Julie n'affirme rien de faux.
+const RECEIPT_FACT = "Paiement par Mobile Money, sur une page de paiement sécurisée ouverte depuis l'espace marchand. Après avoir payé, le marchand envoie la capture de son reçu dans la rubrique « Abonnement » (bouton « Envoyer la capture du reçu »). Si le reçu est lisible et concorde, l'abonnement s'active aussitôt ; sinon, l'équipe vérifie sous 24 h ouvrées. Ne promets pas une activation sans capture. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
 function paymentFact() {
   switch (config.PAYMENT_PROVIDER) {
     case 'chariow':
-      // Tant qu'une formule passe encore par GoesPay, l'activation demande une vérification.
-      if (!chariow.allPlansLinked()) {
-        return "Paiement par Mobile Money, sur une page de paiement sécurisée ouverte depuis l'espace marchand. L'abonnement est activé une fois le paiement vérifié, sous 24 h ouvrées au plus tard. Ne promets pas une activation immédiate ou automatique. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
-      }
+      // Tant qu'une formule passe encore par GoesPay, l'activation demande une capture du reçu.
+      if (!chariow.allPlansLinked()) return RECEIPT_FACT;
       return "Paiement par Mobile Money, sur une page de paiement sécurisée (Chariow), ouverte depuis l'espace marchand. L'abonnement s'active automatiquement dès que le paiement est confirmé. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
     case 'pawapay':
       return "Paiement par Mobile Money (MTN MoMo ou Airtel Money) depuis l'espace marchand. L'abonnement s'active dès que le paiement est confirmé.";
     default:
-      return "Paiement en FCFA depuis l'espace marchand, via une page de paiement sécurisée. Tu ne connais pas la liste exacte des moyens de paiement : n'en cite aucun.";
+      return RECEIPT_FACT;
   }
 }
 

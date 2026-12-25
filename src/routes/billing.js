@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const { z } = require('zod');
 const db = require('../db/pool');
 const config = require('../config');
@@ -6,6 +7,7 @@ const { validate } = require('../middleware/validate');
 const { HttpError } = require('../lib/http-error');
 const billing = require('../services/billing');
 const payments = require('../services/payments');
+const proof = require('../services/payment-proof');
 const { normalizeCongoPhone, detectOperator } = require('../services/payments/phone');
 
 const router = express.Router();
@@ -18,7 +20,7 @@ async function pendingPayment(merchantId) {
   if (!p) return null;
   const provider = payments.byName(p.provider);
   const res = provider?.instructions ? provider.instructions(p) : null;
-  return { ...p, instructions: res, payment_url: provider?.paymentUrl ? provider.paymentUrl(p) : null };
+  return { ...p, accepts_proof: ['goespay', 'manual'].includes(p.provider), instructions: res, payment_url: provider?.paymentUrl ? provider.paymentUrl(p) : null };
 }
 
 router.get('/', async (req, res) => {
@@ -68,6 +70,16 @@ router.post('/checkout', validate(checkoutSchema), async (req, res) => {
   res.status(201).json({
     ...out, instructions: payment.instructions, payment_url: provider.paymentUrl ? provider.paymentUrl(payment) : null,
   });
+});
+
+// Capture du reçu (image réduite par le navigateur, en base64).
+const proofLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, limit: 10, keyGenerator: (req) => req.merchantId, standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { error: 'Trop de captures envoyées. Réessayez dans une heure.' },
+});
+router.post('/payments/:id/proof', proofLimiter, validate(z.object({ image: z.string().min(100).max(1000000) }).strict()), async (req, res) => {
+  if (!z.uuid().safeParse(req.params.id).success) throw new HttpError(404, 'Paiement introuvable');
+  res.json(await proof.submitProof({ merchantId: req.merchantId, paymentId: req.params.id, data: req.body.image }));
 });
 
 router.get('/payments', async (req, res) => {

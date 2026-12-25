@@ -11,7 +11,8 @@ async function main() {
   });
   // Rappels 24 h avant la fin de l'essai / de l'abonnement.
   const { runReminders } = require('./services/reminders');
-  const tick = () => runReminders().catch((err) => logger.error({ err }, 'rappels non envoyés'));
+  const { purgeImages } = require('./services/payment-proof');
+  const tick = () => runReminders().then(purgeImages).catch((err) => logger.error({ err }, 'rappels non envoyés'));
   setTimeout(tick, 10000).unref();
   setInterval(tick, config.REMINDER_INTERVAL_MINUTES * 60 * 1000).unref();
   // Chariow : produits des formules et ventes payées, sans dépendre du Pulse.

@@ -35,12 +35,38 @@
     return b;
   };
 
+  // Capture du marchand, affichée à la demande sous le paiement.
+  const showProof = (p) => {
+    if (!p.has_proof) return '';
+    const box = el('div', {});
+    box.append(btn('Voir la capture', async () => {
+      const { image } = await api('GET', `/payments/${p.id}/proof`);
+      const img = el('img', { src: image, alt: `Capture du paiement ${p.reference}` });
+      img.style.maxWidth = '320px'; img.style.display = 'block';
+      box.replaceChildren(img);
+    }, 'link'));
+    return box;
+  };
+
   async function load() {
-    const [pending, merchants] = await Promise.all([api('GET', '/payments?status=pending'), api('GET', '/merchants')]);
+    const [pending, merchants, proofs] = await Promise.all([
+      api('GET', '/payments?status=pending'), api('GET', '/merchants'), api('GET', '/payments?proof=accepted'),
+    ]);
+    $('#proofs').replaceChildren(...(proofs.length ? proofs.map((p) => el('tr', {},
+      el('td', {}, el('strong', { textContent: p.proof_ref || p.reference }), el('div', { className: 'sub', textContent: day(p.completed_at) })),
+      el('td', {}, p.merchant_name, el('div', { className: 'sub', textContent: p.merchant_email })),
+      el('td', {}, `${fcfa(p.amount)} · ${p.plan}`, showProof(p)),
+      el('td', {},
+        btn('Argent reçu', async () => { await api('POST', `/payments/${p.id}/proof/verify`, {}); toast('Paiement validé.'); await load(); }),
+        btn('Non reçu', async () => {
+          if (!window.confirm(`Annuler l'abonnement de ${p.merchant_name} ? Son agent s'arrêtera si aucune période payée ne reste.`)) return;
+          await api('POST', `/payments/${p.id}/proof/revoke`, {}); toast('Activation annulée.'); await load();
+        }, 'danger')),
+    )) : [el('tr', {}, el('td', { className: 'empty', textContent: 'Aucun paiement à contrôler.' }))]));
     $('#pending').replaceChildren(...(pending.length ? pending.map((p) => el('tr', {},
       el('td', {}, el('strong', { textContent: p.reference }), el('div', { className: 'sub', textContent: day(p.created_at) })),
       el('td', {}, `${p.merchant_name}`, el('div', { className: 'sub', textContent: p.merchant_email })),
-      el('td', {}, `${fcfa(p.amount)} · ${p.plan}, ${p.months} mois`, el('div', { className: 'sub', textContent: [p.provider, p.phone].filter(Boolean).join(' · ') })),
+      el('td', {}, `${fcfa(p.amount)} · ${p.plan}, ${p.months} mois`, el('div', { className: 'sub', textContent: [p.provider, p.phone, ...(p.proof_reasons || [])].filter(Boolean).join(' · ') }), showProof(p)),
       el('td', {},
         btn('Confirmer la réception', async () => {
           if (!window.confirm(`Confirmer la réception de ${fcfa(p.amount)} (réf. ${p.reference}) ?`)) return;

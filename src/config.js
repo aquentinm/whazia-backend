@@ -94,6 +94,12 @@ const schema = z.object({
   // Paiement : goespay (lien de paiement par formule, confirmé par l'admin),
   // manual (virement Mobile Money confirmé par l'admin) ou pawapay (automatique)
   PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay']).default('goespay'),
+  // Capture du reçu (GoesPay, manuel) : activation d'après la capture, plafonnée le temps du contrôle.
+  RECEIPT_AUTO_ACTIVATE: z.stringbool().default(true),
+  RECEIPT_PAYEES: z.string().default('GoesPay'), // bénéficiaires acceptés, séparés par des virgules (nom affiché sur vos reçus)
+  RECEIPT_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
+  PROBATION_DAYS: z.coerce.number().int().min(0).default(3),
+  PROBATION_QUOTA_PERCENT: z.coerce.number().int().min(1).max(100).default(20),
   // Chariow : activation automatique (Pulse signé + vérification de la vente par l'API)
   CHARIOW_API_KEY: z.string().optional(),
   CHARIOW_PULSE_SECRET: z.string().optional(),
