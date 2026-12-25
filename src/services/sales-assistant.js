@@ -2,6 +2,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const config = require('../config');
 const logger = require('../logger');
 const { PLANS } = require('./billing-plans');
+const chariow = require('./payments/chariow');
 
 // Julie : assistante commerciale de la page d'accueil. Elle ne connaît que
 // les faits ci-dessous, tirés du produit et de la page publique.
@@ -21,6 +22,10 @@ const nb = (n) => n.toLocaleString('fr-FR').replace(/ | /g, ' ');
 function paymentFact() {
   switch (config.PAYMENT_PROVIDER) {
     case 'chariow':
+      // Tant qu'une formule passe encore par GoesPay, l'activation demande une vérification.
+      if (!chariow.allPlansLinked()) {
+        return "Paiement par Mobile Money, sur une page de paiement sécurisée ouverte depuis l'espace marchand. L'abonnement est activé une fois le paiement vérifié, sous 24 h ouvrées au plus tard. Ne promets pas une activation immédiate ou automatique. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
+      }
       return "Paiement par Mobile Money, sur une page de paiement sécurisée (Chariow), ouverte depuis l'espace marchand. L'abonnement s'active automatiquement dès que le paiement est confirmé. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
     case 'pawapay':
       return "Paiement par Mobile Money (MTN MoMo ou Airtel Money) depuis l'espace marchand. L'abonnement s'active dès que le paiement est confirmé.";

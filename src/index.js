@@ -14,6 +14,15 @@ async function main() {
   const tick = () => runReminders().catch((err) => logger.error({ err }, 'rappels non envoyés'));
   setTimeout(tick, 10000).unref();
   setInterval(tick, config.REMINDER_INTERVAL_MINUTES * 60 * 1000).unref();
+  // Chariow : produits des formules et ventes payées, sans dépendre du Pulse.
+  if (config.PAYMENT_PROVIDER === 'chariow') {
+    const chariow = require('./services/payments/chariow');
+    const { syncChariowPayments } = require('./services/billing');
+    const sync = () => chariow.refreshLinks().then(syncChariowPayments)
+      .catch((err) => logger.warn({ err: err.message }, 'Chariow : synchronisation impossible'));
+    sync();
+    setInterval(sync, 2 * 60 * 1000).unref();
+  }
   // Julie répond aux e-mails de l'adresse de contact (si Gmail est configuré).
   const gmail = require('./services/gmail');
   if (gmail.configured()) {

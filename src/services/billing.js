@@ -183,9 +183,10 @@ async function createPayment({
   }
   const { rows: [updated] } = await db.query(
     `UPDATE payments SET status = $2, provider_ref = COALESCE($3, provider_ref), failure_reason = $4,
-       checkout_url = $5
+       checkout_url = $5, provider_product = $6
      WHERE id = $1 RETURNING *`,
-    [payment.id, result.status, result.providerRef ?? null, result.failureReason ?? null, result.checkoutUrl ?? null],
+    [payment.id, result.status, result.providerRef ?? null, result.failureReason ?? null, result.checkoutUrl ?? null,
+      result.providerProduct ?? null],
   );
   return { ...updated, instructions: result.instructions ?? null };
 }
@@ -264,7 +265,19 @@ async function refreshPayment(payment, { anyStatus = false, throwOnError = false
   return payment;
 }
 
+// Relit les ventes Chariow récentes sans attendre le Pulse (absent, désactivé ou perdu).
+// Une vente échouée, abandonnée ou remplacée par une autre peut encore être payée.
+async function syncChariowPayments() {
+  const { rows } = await db.query(
+    `SELECT * FROM payments WHERE provider = 'chariow' AND provider_ref IS NOT NULL
+       AND status <> 'completed' AND created_at > now() - interval '24 hours'
+     ORDER BY created_at DESC LIMIT 40`,
+  );
+  for (const p of rows) await refreshPayment(p, { anyStatus: true });
+}
+
 module.exports = {
+  syncChariowPayments,
   PLANS,
   publicPlans,
   getState,

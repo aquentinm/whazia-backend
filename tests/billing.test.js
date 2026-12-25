@@ -7,6 +7,8 @@ const {
 const config = require('../src/config');
 const billing = require('../src/services/billing');
 const { processWebhook } = require('../src/services/conversations');
+const chariow = require('../src/services/payments/chariow');
+const { buildSalesPrompt } = require('../src/services/sales-assistant');
 const { runReminders, message } = require('../src/services/reminders');
 const { normalizeCongoPhone, detectOperator } = require('../src/services/payments/phone');
 
@@ -345,6 +347,11 @@ describe('Chariow (activation automatique)', () => {
   const crypto = require('node:crypto');
   let calls;
   let sale;
+  let products;
+  const product = (id, name, value, extra = {}) => ({
+    id, name, type: 'license', status: 'published', has_variant_pricing: false,
+    pricing: { type: 'one_time', current_price: { value, currency: 'XAF' } }, ...extra,
+  });
   const pulse = (body, secret = 'whsec_test') => request(app).post('/api/v1/payments/callback/chariow')
     .set('Content-Type', 'application/json')
     .set('x-chariow-signature', `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`)
@@ -354,8 +361,10 @@ describe('Chariow (activation automatique)', () => {
     meta.restore();
     Object.assign(config, {
       PAYMENT_PROVIDER: 'chariow', CHARIOW_API_KEY: 'sk_test', CHARIOW_PULSE_SECRET: 'whsec_test',
-      CHARIOW_PRODUCT_STARTER: 'prd_starter', CHARIOW_PRODUCT_BUSINESS: 'prd_biz',
+      CHARIOW_PRODUCT_STARTER: undefined, CHARIOW_PRODUCT_BUSINESS: undefined,
     });
+    chariow.resetLinks();
+    products = [product('prd_starter', 'Whazia Starter', 11900), product('prd_biz', 'Whazia BUSINESS', 34900)];
     calls = [];
     sale = { id: 'sal_1', status: 'awaiting_payment', product: { id: 'prd_biz' } };
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -365,6 +374,7 @@ describe('Chariow (activation automatique)', () => {
       if (opts.method === 'POST') {
         return json({ data: { step: 'payment', purchase: { id: 'sal_1' }, payment: { checkout_url: 'https://pay.chariow.com/c/abc' } } });
       }
+      if (String(url).includes('/products')) return json({ data: products, pagination: { next_cursor: null } });
       return json({ data: sale });
     });
     meta = { restore: () => spy.mockRestore() };
@@ -379,9 +389,10 @@ describe('Chariow (activation automatique)', () => {
     expect(c.body).toMatchObject({
       status: 'pending', provider: 'chariow', amount: 34900, provider_ref: 'sal_1', payment_url: 'https://pay.chariow.com/c/abc',
     });
-    expect(calls[0].url).toBe('https://api.chariow.com/v1/checkout');
-    expect(calls[0].headers.Authorization).toBe('Bearer sk_test');
-    expect(calls[0].body).toMatchObject({
+    const checkout = calls.find((x) => x.method === 'POST');
+    expect(checkout.url).toBe('https://api.chariow.com/v1/checkout');
+    expect(checkout.headers.Authorization).toBe('Bearer sk_test');
+    expect(checkout.body).toMatchObject({
       product_id: 'prd_biz', first_name: 'Wax', last_name: 'Shop', phone: { number: '061234567', country_code: 'CG' },
       custom_metadata: { whazia_payment_id: c.body.id, whazia_reference: c.body.reference },
     });
@@ -419,14 +430,49 @@ describe('Chariow (activation automatique)', () => {
     expect((await getBilling()).subscription.status).toBe('trialing');
   });
 
-  test('formule sans produit Chariow : repli sur le lien GoesPay', async () => {
-    config.CHARIOW_PRODUCT_BUSINESS = undefined;
+  test.each([
+    ['produit absent', () => []],
+    ['ancien prix, même désigné par la variable', () => { config.CHARIOW_PRODUCT_BUSINESS = 'prd_biz'; return [product('prd_biz', 'Business', 119000)]; }],
+    ['brouillon', () => [product('prd_biz', 'Business', 34900, { status: 'draft' })]],
+    ['pas une licence', () => [product('prd_biz', 'Business', 34900, { type: 'downloadable' })]],
+    ['nom sans la formule', () => [product('prd_x', 'Coaching', 34900)]],
+  ])('formule sans produit Chariow valable (%s) : repli sur GoesPay', async (_, list) => {
+    products = list();
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/HZNXU5JB' });
-    expect(calls).toHaveLength(0);
+    expect(calls.some((x) => x.method === 'POST')).toBe(false);
+  });
+
+  test('clé sans droit de lecture des produits : repli sur GoesPay', async () => {
+    global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 403 }));
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', phone: '06 123 45 67' });
+    expect(c.body).toMatchObject({ provider: 'goespay', payment_url: 'https://goespay.io/pay/JCU597K2' });
+  });
+
+  test('Pulse jamais reçu : la relecture périodique active la vente, même annulée côté Whazia', async () => {
+    await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
+    await billing.syncChariowPayments();
+    expect((await getBilling()).subscription.status).toBe('trialing');
+    await db.query("UPDATE payments SET status = 'canceled'");
+    sale.status = 'completed';
+    await billing.syncChariowPayments();
+    await billing.syncChariowPayments();
+    const s = (await getBilling()).subscription;
+    expect(s).toMatchObject({ status: 'active', plan: { id: 'business' } });
+    expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(30);
+  });
+
+  test("Julie n'annonce l'activation automatique que si toutes les formules sont reliées", async () => {
+    products = products.slice(0, 1);
+    await chariow.refreshLinks({ force: true });
+    expect(buildSalesPrompt()).toContain('Ne promets pas une activation immédiate');
+    products = [product('prd_starter', 'Starter', 11900), product('prd_biz', 'Business', 34900)];
+    await chariow.refreshLinks({ force: true });
+    expect(buildSalesPrompt()).toContain("s'active automatiquement");
   });
 
   test('refus de Chariow à la création : la vraie raison est affichée', async () => {
+    await chariow.refreshLinks();
     global.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({
       message: 'The given data was invalid.', errors: { product_id: ['The product is not published.'] },
     }), { status: 422 }));
