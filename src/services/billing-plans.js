@@ -2,10 +2,10 @@
 // Le dépassement est facturé OVERAGE_PRICE par conversation.
 const PLANS = {
   starter: {
-    id: 'starter', name: 'Starter', price: 11900, conversations: 100, payment_url: 'https://goespay.io/pay/KZXJNMHG',
+    id: 'starter', name: 'Starter', price: 11900, conversations: 100, payment_url: 'https://goespay.io/pay/JCU597K2',
   },
   business: {
-    id: 'business', name: 'Business', price: 34900, conversations: 300, payment_url: 'https://goespay.io/pay/GMR6KZS6',
+    id: 'business', name: 'Business', price: 34900, conversations: 300, payment_url: 'https://goespay.io/pay/HZNXU5JB',
   },
 };
 
