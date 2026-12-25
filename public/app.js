@@ -406,7 +406,7 @@
     } else if (s.status === 'trial_ended') {
       long = short = 'Essai terminé'; state = 'off';
     } else {
-      tier = s.plan.id;
+      tier = s.plan.id.replace(/_2026$/, '');
       const suffix = s.status === 'past_due' ? ' · échue' : s.status === 'expired' ? ' · expirée' : '';
       long = `Formule ${s.plan.name}${suffix}`; short = `${s.plan.name}${suffix}`;
       if (s.status === 'past_due') state = 'late';
@@ -443,11 +443,13 @@
   }
 
   function renderPlans(plans, current) {
+    // Une ancienne formule n'est plus dans la liste : Starter est alors cochée.
+    const selected = plans.some((p) => p.id === current) ? current : 'starter';
     $('#plans').replaceChildren(...plans.map((p) => {
       const label = document.createElement('label');
       label.className = 'plan';
       const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'plan', value: p.id, required: true });
-      input.checked = p.id === (current || 'essentiel');
+      input.checked = p.id === selected;
       input.addEventListener('change', updateTotal);
       const title = document.createElement('strong');
       title.textContent = p.name;

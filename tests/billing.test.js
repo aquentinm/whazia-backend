@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const request = require('supertest');
 const {
   app, db, resetDb, registerMerchant, mockMeta, fakeClaude, textReply, inboundPayload,
@@ -5,7 +7,7 @@ const {
 const config = require('../src/config');
 const billing = require('../src/services/billing');
 const { processWebhook } = require('../src/services/conversations');
-const { runReminders } = require('../src/services/reminders');
+const { runReminders, message } = require('../src/services/reminders');
 const { normalizeCongoPhone, detectOperator } = require('../src/services/payments/phone');
 
 const ADMIN = { Authorization: 'Bearer admin_token_de_test_0123456789' };
@@ -36,21 +38,21 @@ async function addUsage(n, at = new Date()) {
   );
 }
 
-async function activate(plan = 'essentiel', months = 1) {
+async function activate(plan = 'starter', months = 1) {
   const res = await request(app).post(`/api/v1/admin/merchants/${mid()}/activate`).set(ADMIN).send({ plan, months });
   expect(res.status).toBe(201);
   return res.body;
 }
 
 describe('essai gratuit', () => {
-  test('un nouveau compte démarre en essai avec les trois formules proposées', async () => {
+  test('un nouveau compte démarre en essai avec les deux formules proposées', async () => {
     const b = await getBilling();
     expect(b.subscription).toMatchObject({ status: 'trialing', plan: null, alert: null });
     expect(b.subscription.usage).toMatchObject({ used: 0, included: config.TRIAL_CONVERSATIONS });
     const ends = new Date(b.subscription.trial_ends_at) - Date.now();
     expect(Math.round(ends / DAY)).toBe(config.TRIAL_DAYS);
     expect(b.plans.map((p) => [p.id, p.price, p.conversations])).toEqual([
-      ['starter', 9900, 150], ['essentiel', 19900, 400], ['pro', 49900, 1000], ['business', 119000, 3000],
+      ['starter', 11900, 100], ['business', 34900, 300],
     ]);
     expect(b.plans[0].overage_price).toBe(50);
   });
@@ -135,11 +137,11 @@ describe('rappels 24 h avant la fin', () => {
   });
 
   test("fin d'abonnement payé : rappel la veille, puis un nouveau rappel à l'échéance suivante", async () => {
-    await activate('pro');
+    await activate('business');
     await db.query("UPDATE subscriptions SET paid_until = now() + interval '10 hours'");
     expect((await runReminders()).sent).toBe(1);
     expect(mails[0].body.subject).toBe('Votre abonnement Whazia arrive à échéance demain');
-    expect(mails[0].body.text).toContain('Pro');
+    expect(mails[0].body.text).toContain('Business');
     expect((await getBilling()).subscription.alert).toBe('renew_tomorrow');
     // Renouvelé puis de nouveau proche de l'échéance : nouveau rappel.
     await db.query("UPDATE subscriptions SET paid_until = now() + interval '12 hours'");
@@ -165,18 +167,18 @@ describe('rappels 24 h avant la fin', () => {
 
 describe('paiement manuel et activation par l’admin', () => {
   test('demande de paiement, confirmation par l’admin, abonnement actif', async () => {
-    const checkout = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', months: 3 });
+    const checkout = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', months: 3 });
     expect(checkout.status).toBe(201);
-    expect(checkout.body).toMatchObject({ status: 'pending', provider: 'manual', amount: 149700, plan: 'pro' });
+    expect(checkout.body).toMatchObject({ status: 'pending', provider: 'manual', amount: 104700, plan: 'business' });
     expect(checkout.body.reference).toMatch(/^WZ-[A-Z0-9]{6}$/);
     expect(checkout.body.instructions).toContain(checkout.body.reference);
 
     const b = await getBilling();
-    expect(b.pending_payment.instructions).toContain('149');
+    expect(b.pending_payment.instructions).toContain('104');
 
     const pending = await request(app).get('/api/v1/admin/payments?status=pending').set(ADMIN);
     expect(pending.body).toHaveLength(1);
-    expect(pending.body[0]).toMatchObject({ merchant_name: 'Wax Shop', amount: 149700 });
+    expect(pending.body[0]).toMatchObject({ merchant_name: 'Wax Shop', amount: 104700 });
 
     const ok = await request(app).post(`/api/v1/admin/payments/${checkout.body.id}/confirm`).set(ADMIN).send({ provider_ref: 'MP2612' });
     expect(ok.body.status).toBe('completed');
@@ -184,20 +186,20 @@ describe('paiement manuel et activation par l’admin', () => {
     await request(app).post(`/api/v1/admin/payments/${checkout.body.id}/confirm`).set(ADMIN).send({});
 
     const s = (await getBilling()).subscription;
-    expect(s).toMatchObject({ status: 'active', plan: { id: 'pro', conversations: 1000 } });
+    expect(s).toMatchObject({ status: 'active', plan: { id: 'business', conversations: 300 } });
     expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(90);
   });
 
   test('un nouveau paiement annule le précédent en attente', async () => {
-    const a = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
-    await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' });
+    const a = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter' });
+    await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business' });
     const history = (await request(app).get('/api/v1/billing/payments').set(merchant.auth)).body;
     expect(history.map((p) => p.status)).toEqual(['pending', 'canceled']);
     expect(history[1].id).toBe(a.body.id);
   });
 
   test("refus d'un paiement par l'admin", async () => {
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter' });
     const r = await request(app).post(`/api/v1/admin/payments/${c.body.id}/reject`).set(ADMIN).send({ reason: 'Non reçu' });
     expect(r.body).toMatchObject({ status: 'failed', failure_reason: 'Non reçu' });
     expect((await getBilling()).subscription.status).toBe('trialing');
@@ -213,7 +215,7 @@ describe('paiement manuel et activation par l’admin', () => {
   });
 
   test("un marchand ne voit pas les paiements d'un autre", async () => {
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'essentiel' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter' });
     const other = await registerMerchant('Autre');
     expect((await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(other.auth)).status).toBe(404);
     expect((await request(app).get('/api/v1/billing/payments').set(other.auth)).body).toHaveLength(0);
@@ -227,39 +229,39 @@ describe('paiement manuel et activation par l’admin', () => {
 
 describe('quotas et dépassement', () => {
   test("au-delà du quota l'agent continue et le dépassement est compté", async () => {
-    await activate('essentiel');
-    await addUsage(400);
+    await activate('starter');
+    await addUsage(100);
     fakeClaude(textReply('ok'));
     await processWebhook(inboundPayload());
     expect(meta.sent()).toHaveLength(1);
     const s = (await getBilling()).subscription;
-    expect(s.usage).toMatchObject({ used: 401, included: 400, overage: 1 });
+    expect(s.usage).toMatchObject({ used: 101, included: 100, overage: 1 });
     expect(s.alert).toBe('over_quota');
   });
 
   test('le dépassement du cycle terminé est ajouté au renouvellement, une seule fois', async () => {
-    await activate('essentiel');
-    await addUsage(410, new Date(Date.now() + 1000));
+    await activate('starter');
+    await addUsage(110, new Date(Date.now() + 1000));
     const later = new Date(Date.now() + 31 * DAY);
     const state = await billing.getState(mid(), later);
     expect(state.usage.used).toBe(0);
     expect(state.overage_due).toEqual({ units: 10, amount: 500 });
 
-    const p = await billing.createPayment({ merchantId: mid(), planId: 'essentiel', now: later });
-    expect(p).toMatchObject({ amount: 20400, overage_units: 10, overage_amount: 500, plan_amount: 19900 });
+    const p = await billing.createPayment({ merchantId: mid(), planId: 'starter', now: later });
+    expect(p).toMatchObject({ amount: 12400, overage_units: 10, overage_amount: 500, plan_amount: 11900 });
     await billing.completePayment(p.id, { now: later });
     expect((await billing.getState(mid(), later)).overage_due.units).toBe(0);
   });
 
   test('renouvellement anticipé : la durée s’ajoute à la date de fin', async () => {
-    const first = await activate('essentiel');
-    await activate('essentiel');
+    const first = await activate('starter');
+    await activate('starter');
     const s = (await getBilling()).subscription;
     expect(new Date(s.paid_until) - new Date(first.subscription.paid_until)).toBe(30 * DAY);
   });
 
   test("échu : sursis de quelques jours, puis l'agent s'arrête", async () => {
-    await activate('essentiel');
+    await activate('starter');
     await db.query("UPDATE subscriptions SET paid_until = now() - interval '1 day'");
     fakeClaude(textReply('ok'), textReply('ok'));
     await processWebhook(inboundPayload({ from: '242060000001' }));
@@ -272,10 +274,40 @@ describe('quotas et dépassement', () => {
     expect((await getBilling()).subscription).toMatchObject({ status: 'expired', alert: 'expired' });
 
     // Réactivation : nouveau cycle à partir d'aujourd'hui.
-    await activate('pro');
+    await activate('business');
     const s = (await getBilling()).subscription;
-    expect(s).toMatchObject({ status: 'active', plan: { id: 'pro' } });
+    expect(s).toMatchObject({ status: 'active', plan: { id: 'business' } });
     expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(30);
+  });
+});
+
+describe('anciennes formules', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '../src/db/migrations/012_two_plans.sql'), 'utf8');
+
+  test("un abonné garde son quota jusqu'à l'échéance, puis choisit une formule en vente", async () => {
+    await activate('business');
+    const pending = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business' });
+    await db.query(migration);
+    const b = await getBilling();
+    expect(b.subscription).toMatchObject({ plan: { id: 'business_2026', name: 'Business' }, usage: { included: 3000 } });
+    expect(b.plans.map((p) => p.id)).toEqual(['starter', 'business']);
+
+    // Paiement lancé avant le changement : l'ancienne formule est honorée.
+    await request(app).post(`/api/v1/admin/payments/${pending.body.id}/confirm`).set(ADMIN).send({});
+    expect((await getBilling()).subscription.plan.conversations).toBe(3000);
+
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business_2026' })).status).toBe(400);
+    // Les 800 conversations de l'ancien forfait ne deviennent pas un dépassement du nouveau.
+    await addUsage(800, new Date(Date.now() - 1000));
+    await activate('business');
+    expect((await getBilling()).subscription.usage).toMatchObject({ used: 0, included: 300, overage: 0 });
+    expect((await billing.getState(mid(), new Date(Date.now() + 31 * DAY))).overage_due.units).toBe(0);
+  });
+
+  test("rappel d'échéance : propose les formules en vente", () => {
+    const row = { name: 'Wax Shop', due_at: new Date(), plan: 'pro' };
+    const { text } = message('subscription_end', row);
+    expect(text).toMatch(/formule Pro arrive.*n'est plus proposée.*Starter \(11\s900 FCFA par mois\) ou Business \(34\s900 FCFA/s);
   });
 });
 
@@ -285,25 +317,25 @@ describe('liens de paiement GoesPay', () => {
   test('chaque formule renvoie vers son lien ; confirmation par l’admin', async () => {
     const b = await getBilling();
     expect(b).toMatchObject({ payment_provider: 'goespay', fixed_amount: true });
-    expect(b.plans.find((p) => p.id === 'starter').payment_url).toBe('https://goespay.io/pay/ZGXDSMM2');
+    expect(b.plans.find((p) => p.id === 'starter').payment_url).toBe('https://goespay.io/pay/B2KVRT7T');
 
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', months: 6 });
     expect(c.body).toMatchObject({
-      status: 'pending', provider: 'goespay', amount: 9900, months: 1, payment_url: 'https://goespay.io/pay/ZGXDSMM2',
+      status: 'pending', provider: 'goespay', amount: 11900, months: 1, payment_url: 'https://goespay.io/pay/B2KVRT7T',
     });
     expect(c.body.instructions).toContain(c.body.reference);
-    expect((await getBilling()).pending_payment.payment_url).toBe('https://goespay.io/pay/ZGXDSMM2');
+    expect((await getBilling()).pending_payment.payment_url).toBe('https://goespay.io/pay/B2KVRT7T');
 
     await request(app).post(`/api/v1/admin/payments/${c.body.id}/confirm`).set(ADMIN).send({});
-    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter', conversations: 150 } });
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter', conversations: 100 } });
   });
 
   test('montant fixe : le dépassement reste dû et n’est pas marqué comme réglé', async () => {
-    await activate('essentiel');
-    await addUsage(410, new Date(Date.now() + 1000));
+    await activate('starter');
+    await addUsage(110, new Date(Date.now() + 1000));
     const later = new Date(Date.now() + 31 * DAY);
-    const p = await billing.createPayment({ merchantId: mid(), planId: 'essentiel', now: later });
-    expect(p).toMatchObject({ amount: 19900, overage_units: 0 });
+    const p = await billing.createPayment({ merchantId: mid(), planId: 'starter', now: later });
+    expect(p).toMatchObject({ amount: 11900, overage_units: 0 });
     await billing.completePayment(p.id, { now: later });
     expect((await billing.getState(mid(), later)).overage_due.units).toBe(10);
   });
@@ -322,10 +354,10 @@ describe('Chariow (activation automatique)', () => {
     meta.restore();
     Object.assign(config, {
       PAYMENT_PROVIDER: 'chariow', CHARIOW_API_KEY: 'sk_test', CHARIOW_PULSE_SECRET: 'whsec_test',
-      CHARIOW_PRODUCT_STARTER: 'prd_starter', CHARIOW_PRODUCT_ESSENTIEL: 'prd_ess', CHARIOW_PRODUCT_PRO: 'prd_pro', CHARIOW_PRODUCT_BUSINESS: 'prd_biz',
+      CHARIOW_PRODUCT_STARTER: 'prd_starter', CHARIOW_PRODUCT_BUSINESS: 'prd_biz',
     });
     calls = [];
-    sale = { id: 'sal_1', status: 'awaiting_payment', product: { id: 'prd_pro' } };
+    sale = { id: 'sal_1', status: 'awaiting_payment', product: { id: 'prd_biz' } };
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
     const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
       const body = opts.body ? JSON.parse(opts.body) : null;
@@ -341,16 +373,16 @@ describe('Chariow (activation automatique)', () => {
   test('paiement confirmé par un Pulse signé : abonnement activé sans intervention', async () => {
     const b = await getBilling();
     expect(b).toMatchObject({ payment_provider: 'chariow', fixed_amount: true, needs_phone: true });
-    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business' })).status).toBe(400);
 
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     expect(c.body).toMatchObject({
-      status: 'pending', provider: 'chariow', amount: 49900, provider_ref: 'sal_1', payment_url: 'https://pay.chariow.com/c/abc',
+      status: 'pending', provider: 'chariow', amount: 34900, provider_ref: 'sal_1', payment_url: 'https://pay.chariow.com/c/abc',
     });
     expect(calls[0].url).toBe('https://api.chariow.com/v1/checkout');
     expect(calls[0].headers.Authorization).toBe('Bearer sk_test');
     expect(calls[0].body).toMatchObject({
-      product_id: 'prd_pro', first_name: 'Wax', last_name: 'Shop', phone: { number: '061234567', country_code: 'CG' },
+      product_id: 'prd_biz', first_name: 'Wax', last_name: 'Shop', phone: { number: '061234567', country_code: 'CG' },
       custom_metadata: { whazia_payment_id: c.body.id, whazia_reference: c.body.reference },
     });
 
@@ -364,7 +396,7 @@ describe('Chariow (activation automatique)', () => {
     sale.status = 'completed';
     expect((await pulse(event)).status).toBe(200);
     expect(calls.at(-1).url).toBe('https://api.chariow.com/v1/sales/sal_1');
-    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'pro', conversations: 1000 } });
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'business', conversations: 300 } });
     // Renvoi du même Pulse : pas de double prolongation.
     await pulse(event);
     const s = (await getBilling()).subscription;
@@ -372,7 +404,7 @@ describe('Chariow (activation automatique)', () => {
   });
 
   test('vente abandonnée puis payée : activée au Pulse suivant', async () => {
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     sale.status = 'abandoned';
     expect((await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(merchant.auth)).body.status).toBe('failed');
     sale.status = 'completed';
@@ -381,7 +413,7 @@ describe('Chariow (activation automatique)', () => {
   });
 
   test('produit Chariow différent de la formule : refusé', async () => {
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', phone: '06 123 45 67' });
     sale.status = 'completed';
     await pulse(JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } }));
     expect((await getBilling()).subscription.status).toBe('trialing');
@@ -390,7 +422,7 @@ describe('Chariow (activation automatique)', () => {
   test('formule sans produit Chariow : repli sur le lien GoesPay', async () => {
     config.CHARIOW_PRODUCT_BUSINESS = undefined;
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
-    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/B2KVRT7T' });
+    expect(c.body).toMatchObject({ provider: 'goespay', status: 'pending', payment_url: 'https://goespay.io/pay/YS2XWNZM' });
     expect(calls).toHaveLength(0);
   });
 
@@ -398,17 +430,17 @@ describe('Chariow (activation automatique)', () => {
     global.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({
       message: 'The given data was invalid.', errors: { product_id: ['The product is not published.'] },
     }), { status: 422 }));
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     expect(c.body.status).toBe('failed');
     expect(c.body.failure_reason).toBe('Paiement refusé par Chariow : The given data was invalid. : The product is not published.');
 
     global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 401 }));
-    const d = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    const d = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     expect(d.body.failure_reason).toBe('Paiement refusé par Chariow : clé API Chariow refusée');
   });
 
   test("API Chariow indisponible pendant le Pulse : 500 pour qu'il soit renvoyé", async () => {
-    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '06 123 45 67' });
+    const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
     global.fetch.mockImplementationOnce(async () => new Response('{}', { status: 503 }));
     const r = await pulse(JSON.stringify({ event: 'successful.sale', sale: { id: 'sal_1', custom_metadata: { whazia_payment_id: c.body.id } } }));
     expect(r.status).toBe(500);
@@ -437,14 +469,14 @@ describe('pawaPay (Mobile Money)', () => {
 
   test('paiement MTN : demande envoyée au téléphone, callback vérifié, abonnement actif', async () => {
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth)
-      .send({ plan: 'essentiel', phone: '06 123 45 67' });
+      .send({ plan: 'starter', phone: '06 123 45 67' });
     expect(c.status).toBe(201);
     expect(c.body).toMatchObject({ status: 'pending', provider: 'pawapay', operator: 'mtn', phone: '242061234567' });
     const deposit = calls[0];
     expect(deposit.url).toBe('https://api.sandbox.pawapay.io/v2/deposits');
     expect(deposit.headers.Authorization).toBe('Bearer pawapay_test_token');
     expect(deposit.body).toMatchObject({
-      depositId: c.body.id, amount: '19900', currency: 'XAF',
+      depositId: c.body.id, amount: '11900', currency: 'XAF',
       payer: { type: 'MMO', accountDetails: { phoneNumber: '242061234567', provider: 'MTN_MOMO_COG' } },
     });
 
@@ -456,12 +488,12 @@ describe('pawaPay (Mobile Money)', () => {
     await request(app).post('/api/v1/payments/callback/pawapay').send({ depositId: c.body.id, status: 'COMPLETED' });
     await new Promise((r) => { setTimeout(r, 100); });
     expect(calls.at(-1).url).toBe(`https://api.sandbox.pawapay.io/v2/deposits/${c.body.id}`);
-    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'essentiel' } });
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter' } });
   });
 
   test('paiement Airtel refusé : statut échoué visible par le marchand', async () => {
     const c = await request(app).post('/api/v1/billing/checkout').set(merchant.auth)
-      .send({ plan: 'pro', phone: '+242 05 062 1003' });
+      .send({ plan: 'business', phone: '+242 05 062 1003' });
     expect(c.body.operator).toBe('airtel');
     expect(calls[0].body.payer.accountDetails.provider).toBe('AIRTEL_COG');
     depositStatus = 'FAILED';
@@ -470,8 +502,8 @@ describe('pawaPay (Mobile Money)', () => {
   });
 
   test('numéro obligatoire et valide', async () => {
-    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro' })).status).toBe(400);
-    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'pro', phone: '123' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '123' })).status).toBe(400);
   });
 });
 

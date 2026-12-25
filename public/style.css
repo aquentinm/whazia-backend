@@ -145,7 +145,7 @@ table.admin button { padding: 6px 10px; margin: 2px; }
 .num { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 800; font-size: 18px; }
 
 /* Tarifs */
-.pricing { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+.pricing { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; align-items: stretch; max-width: 760px; margin-inline: auto; }
 .price-card { position: relative; display: flex; flex-direction: column; padding: 28px 24px; border: 1px solid var(--line); border-radius: 18px; background: #fff; }
 .price-card h3 { font-size: 20px; margin: 0; }
 .price-card .for { color: var(--muted); font-size: 14px; margin: 4px 0 20px; min-height: 42px; }

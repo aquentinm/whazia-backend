@@ -4,7 +4,7 @@ const config = require('../config');
 const logger = require('../logger');
 const { HttpError } = require('../lib/http-error');
 const payments = require('./payments');
-const { PLANS } = require('./billing-plans');
+const { PLANS, findPlan } = require('./billing-plans');
 
 const DAY = 24 * 3600 * 1000;
 const CYCLE = 30 * DAY;
@@ -41,7 +41,7 @@ async function countUsage(merchantId, from, to, q = db) {
 // overage_billed_until tombe toujours sur un début de cycle.
 async function unbilledOverage(sub, now, expired, q = db) {
   if (!sub.cycle_anchor) return { units: 0, until: null };
-  const plan = PLANS[sub.plan];
+  const plan = findPlan(sub.plan);
   const current = cycleAt(new Date(sub.cycle_anchor), now);
   const until = expired ? now : current.start;
   let cursor = new Date(sub.overage_billed_until || sub.cycle_anchor);
@@ -86,7 +86,7 @@ async function getState(merchantId, now = new Date(), q = db) {
     };
   }
 
-  const plan = PLANS[sub.plan];
+  const plan = findPlan(sub.plan);
   const paidUntil = new Date(sub.paid_until);
   const graceEnd = new Date(paidUntil.getTime() + config.GRACE_DAYS * DAY);
   const status = now < paidUntil ? 'active' : now < graceEnd ? 'past_due' : 'expired';
@@ -208,6 +208,14 @@ async function completePayment(paymentId, { providerRef = null, note = null, now
         `UPDATE subscriptions SET plan = $2, cycle_anchor = $3, paid_until = $4, overage_billed_until = $3,
            updated_at = now() WHERE merchant_id = $1`,
         [p.merchant_id, p.plan, now, new Date(now.getTime() + length)],
+      );
+    } else if (findPlan(sub.plan)?.legacy && !findPlan(p.plan)?.legacy) {
+      // Passage d'une ancienne formule à une formule en vente : nouveau cycle, pour ne pas
+      // compter en dépassement les conversations couvertes par l'ancien quota.
+      await client.query(
+        `UPDATE subscriptions SET plan = $2, cycle_anchor = $3, paid_until = $4, overage_billed_until = $3,
+           updated_at = now() WHERE merchant_id = $1`,
+        [p.merchant_id, p.plan, now, new Date(paidUntil.getTime() + length)],
       );
     } else {
       await client.query(

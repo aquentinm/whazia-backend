@@ -13,7 +13,7 @@ const PERSONAS = [
   { name: 'Indécis', brief: "Tu ne sais pas combien de clients t'écrivent. Tu vends des chaussures. Tu dis que tu vas réfléchir." },
   { name: 'Pressé', brief: "Tu demandes directement : 'c'est combien ?'. Tu as environ 20 clients par jour." },
 ];
-const PLAN = /\b(Starter|Essentiel|Pro|Business)\b/;
+const PLAN = /\b(Starter|Business)\b/;
 const FORBIDDEN = /relanc|offre limitée|dernières places|remise de|-\d+ ?%|plus que \d/i;
 const MAX_JULIE = 4;
 

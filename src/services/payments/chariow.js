@@ -4,7 +4,8 @@ const config = require('../../config');
 // Chariow : page de paiement hébergée par paiement (produit = formule).
 // La vente est confirmée par un Pulse signé (successful.sale), puis relue par
 // l'API avant d'activer l'abonnement. « Vérifier le paiement » relit aussi l'API.
-const productFor = (plan) => config[`CHARIOW_PRODUCT_${plan.toUpperCase()}`];
+// Les anciennes formules (starter_2026…) gardent la variable de leur nom d'origine.
+const productFor = (plan) => config[`CHARIOW_PRODUCT_${plan.replace(/_2026$/, '').toUpperCase()}`];
 
 async function call(method, path, body) {
   const res = await fetch(`${config.CHARIOW_BASE_URL.replace(/\/$/, '')}${path}`, {

@@ -2,7 +2,7 @@ const db = require('../db/pool');
 const config = require('../config');
 const logger = require('../logger');
 const mailer = require('./mailer');
-const { PLANS } = require('./billing-plans');
+const { PLANS, findPlan } = require('./billing-plans');
 
 const DAY = 24 * 3600 * 1000;
 
@@ -21,11 +21,15 @@ function message(kind, row) {
         + `${link}\n\nL'équipe Whazia`,
     };
   }
-  const plan = PLANS[row.plan];
+  const plan = findPlan(row.plan);
+  const price = (p) => `${p.price.toLocaleString('fr-FR')} FCFA`;
+  const renew = plan?.legacy
+    ? `Cette formule n'est plus proposée : choisissez ${Object.values(PLANS).map((p) => `${p.name} (${price(p)} par mois)`).join(' ou ')} dans la rubrique Abonnement `
+    : `Renouvelez-la dans la rubrique Abonnement (${plan ? price(plan) : ''}) `;
   return {
     subject: 'Votre abonnement Whazia arrive à échéance demain',
     text: `Bonjour ${row.name},\n\nVotre formule ${plan?.name ?? row.plan} arrive à échéance le ${when(row.due_at)}. `
-      + `Renouvelez-la dans la rubrique Abonnement (${plan ? `${plan.price.toLocaleString('fr-FR')} FCFA` : ''}) `
+      + renew
       + `pour que votre agent continue de répondre. Sans renouvellement, il s'arrêtera ${config.GRACE_DAYS} jours après l'échéance.`
       + `${link}\n\nL'équipe Whazia`,
   };

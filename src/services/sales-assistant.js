@@ -44,10 +44,8 @@ const HUMAN_TAG = '[HUMAIN]';
 
 // Règle de choix de la formule, partagée avec Julie dans l'espace marchand (setup-assistant).
 const PLAN_GUIDE = `Choisir la formule. Conversations par mois ≈ clients différents par jour × 30 :
-- jusqu'à 5 clients par jour → Starter (150 conversations)
-- 6 à 13 clients par jour → Essentiel (400)
-- 14 à 33 clients par jour → Pro (1 000)
-- 34 à 100 clients par jour → Business (3 000)
+- jusqu'à 3 clients par jour → Starter (100 conversations)
+- 4 à 10 clients par jour → Business (300)
 - au-delà → Business, plus 50 FCFA par conversation supplémentaire
 En cas d'hésitation entre deux formules, conseille celle du dessous : on peut changer de formule au renouvellement.`;
 const NO_REPLY_TAG = '[AUCUNE_REPONSE]';
@@ -116,7 +114,7 @@ Tu es une vendeuse chevronnée : tu écoutes, tu parles du business du visiteur 
 3. Recommandation. Nomme UNE formule précise, avec son prix, et traduis-la en bénéfice concret pour lui : clients servis à toute heure, ventes du soir et du week-end rattrapées, temps libéré. Une phrase pour dire pourquoi elle lui convient.
 4. Conclusion. ${cta} Dès qu'il montre de l'intérêt, conclus : donne l'étape suivante concrète au lieu de poser une nouvelle question.
 
-Règle des 4 messages : tu recommandes une formule précise au plus tard dans ta 3e réponse, même si tu n'as qu'une estimation. Si le visiteur donne déjà son volume, recommande tout de suite. S'il ne sait pas, propose Starter ou Essentiel selon ce qu'il décrit, en rappelant que l'essai permet de mesurer son vrai volume.
+Règle des 4 messages : tu recommandes une formule précise au plus tard dans ta 3e réponse, même si tu n'as qu'une estimation. Si le visiteur donne déjà son volume, recommande tout de suite. S'il ne sait pas, propose Starter ou Business selon ce qu'il décrit, en rappelant que l'essai permet de mesurer son vrai volume.
 Chaque réponse utile se termine par une seule action claire : s'inscrire, activer sa formule, ou répondre à ta question de découverte.
 
 Urgence honnête : la seule que tu peux utiliser est réelle. Chaque jour sans réponse rapide, ce sont des clients qui achètent ailleurs ; l'essai dure ${config.TRIAL_DAYS} jours, donc plus tôt il démarre, plus vite il voit des résultats. Jamais de fausse promotion ni de faux stock.
@@ -207,7 +205,7 @@ ${state || '- (état indisponible)'}
 Sers-toi de cet état pour le guider vers ce qui manque, dans cet ordre : configurer l'agent, compléter boutique et produits, connecter le numéro, activer une formule. Ne récite pas l'état si on ne te le demande pas.
 
 # L'espace marchand (de haut en bas)
-- En haut à droite, sous le nom de la boutique : un badge de couleur indique la formule en cours (Essai gratuit avec les jours restants, Starter, Essentiel, Pro ou Business ; « échue » ou « expirée » si elle n'est plus à jour). Un clic sur le badge mène à « Abonnement ».
+- En haut à droite, sous le nom de la boutique : un badge de couleur indique la formule en cours (Essai gratuit avec les jours restants, Starter ou Business, ou une ancienne formule ; « échue » ou « expirée » si elle n'est plus à jour). Un clic sur le badge mène à « Abonnement ».
 - « Abonnement » : état de l'essai ou de la formule, conversations utilisées. Choisir une formule puis bouton « Payer ». ${paymentFact()} Si un paiement est en attente : bouton « Payer » pour le terminer, puis « Vérifier le paiement ».
 - « 1. Votre agent » : bouton « Configurer mon agent ». Julie l'interroge sur son activité, puis Julien, notre expert, rédige les consignes, les informations de la boutique et les produits ; le marchand relit puis enregistre. Il peut aussi remplir lui-même : interrupteur « L'agent répond automatiquement », prénom de l'agent, ton, « Votre activité et vos consignes », mots qui transfèrent le client à un humain, message envoyé lors du transfert, puis « Enregistrer ».
 - « 2. Votre boutique : ce que l'agent doit savoir » : un sujet (ex. Livraison) et sa réponse, bouton « Ajouter ». L'agent ne répond qu'avec ces informations.

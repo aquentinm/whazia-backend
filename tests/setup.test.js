@@ -33,7 +33,7 @@ const DOSSIER = {
   prenom_agent: 'Grâce',
   ton: 'chaleureux',
   clients_par_jour: '10',
-  formule_recommandee: 'essentiel',
+  formule_recommandee: 'business',
 };
 
 const JULIEN_OUTPUT = {
@@ -72,8 +72,8 @@ test('Julie mène l\'entretien avec le prompt de configuration', async () => {
   expect(system).toContain('« Wax Mama »');
   expect(system).toContain('secteur indiqué à l\'inscription : Mode');
   expect(system).toContain(setup.WELCOME);
-  expect(system).toContain('Essentiel : 19 900 FCFA par mois, 400 conversations');
-  expect(system).toContain('6 à 13 clients par jour → Essentiel');
+  expect(system).toContain('Business : 34 900 FCFA par mois, 300 conversations');
+  expect(system).toContain('4 à 10 clients par jour → Business');
   expect(p.messages.at(-1)).toEqual({ role: 'system', content: "C'est ta réponse n° 1." });
 });
 
@@ -90,7 +90,7 @@ test('Julie transmet le dossier et la formule conseillée', async () => {
   expect(res.status).toBe(200);
   expect(res.body.reply).toBe('Merci ! Julien prépare votre agent.');
   expect(res.body.dossier).toEqual(DOSSIER);
-  expect(res.body.plan).toEqual({ id: 'essentiel', name: 'Essentiel', price: 19900, conversations: 400 });
+  expect(res.body.plan).toEqual({ id: 'business', name: 'Business', price: 34900, conversations: 300 });
 });
 
 test('Julien rédige un brouillon structuré à relire', async () => {

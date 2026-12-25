@@ -1,9 +1,9 @@
-const { PLANS } = require('../billing-plans');
+const { findPlan } = require('../billing-plans');
 
 // GoesPay : un lien de paiement fixe par formule. GoesPay ne publie ni API ni
 // webhook : l'admin vérifie la réception puis confirme dans /admin.
 function paymentUrl(payment) {
-  return PLANS[payment.plan]?.payment_url || null;
+  return findPlan(payment.plan)?.payment_url || null;
 }
 
 function instructions(payment) {

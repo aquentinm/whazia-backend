@@ -31,17 +31,17 @@ test('la bulle garde son appel à l\'action (bouton de la page)', () => {
 });
 
 test('Julie répond avec Haiku et les faits de Whazia', async () => {
-  const requests = fakeClient('La formule Starter coûte 9 900 FCFA par mois.');
+  const requests = fakeClient('La formule Starter coûte 11 900 FCFA par mois.');
   const res = await request(app).post('/api/v1/sales-chat')
     .send({ messages: [{ role: 'user', content: 'Combien coûte Starter ?' }] });
   expect(res.status).toBe(200);
-  expect(res.body.reply).toContain('9 900');
+  expect(res.body.reply).toContain('11 900');
   const params = requests[0];
   expect(params.model).toBe('claude-haiku-5-5');
   const system = params.system[0].text;
   expect(system).toContain('Julie, conseillère clientèle de Whazia');
-  expect(system).toContain('Starter : 9 900 FCFA par mois, 150 conversations');
-  expect(system).toContain('Business : 119 000 FCFA par mois, 3 000 conversations');
+  expect(system).toContain('Starter : 11 900 FCFA par mois, 100 conversations');
+  expect(system).toContain('Business : 34 900 FCFA par mois, 300 conversations');
   expect(system).toContain(`${config.TRIAL_DAYS} jours, dans la limite de ${config.TRIAL_CONVERSATIONS} conversations`);
   expect(system).toContain('Au-delà du forfait : 50 FCFA par conversation');
   expect(system).toContain('au plus tard dans ta 3e réponse');
