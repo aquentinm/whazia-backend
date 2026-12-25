@@ -73,7 +73,7 @@ function paymentProof({ payment, merchant, receipt, reasons, activated }) {
   return sendAlert({
     subject: activated ? `À contrôler : ${amount} de ${merchant.name}, abonnement activé` : `À valider : capture de ${amount} de ${merchant.name}`,
     text: `${activated
-      ? `L'abonnement de ${merchant.name} (${merchant.email}) vient d'être activé d'après sa capture. Une capture peut être falsifiée : vérifiez que l'argent est bien sur votre compte GoesPay.`
+      ? `L'abonnement de ${merchant.name} (${merchant.email}) vient d'être activé d'après sa capture. Une capture peut être falsifiée : vérifiez que l'argent est bien sur votre compte GoesPay. Sans action de votre part, l'abonnement devient complet dans ${config.PROBATION_DAYS} jours.`
       : `${merchant.name} (${merchant.email}) a envoyé une capture qui n'a pas suffi à activer son abonnement.\nRaisons : ${reasons.join(' ; ')}.`}\n\n`
       + `${read}\nRéférence Whazia : ${payment.reference}\n\n`
       + `${activated ? "Argent reçu ou non, indiquez-le ici" : 'Voir la capture et décider'} : ${admin}`,

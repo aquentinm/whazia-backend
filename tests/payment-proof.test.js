@@ -120,6 +120,28 @@ test('contrôle : nouvelles conversations plafonnées, plafond levé une fois l�
   expect((await sub()).can_start_conversation).toBe(true);
 });
 
+test('sans action de l’équipe : abonnement complet après le délai et renouvellement automatique', async () => {
+  const p = await checkout();
+  await send(p.id);
+  const second = await checkout();
+  next = good({ reference: 'RENOUVELLEMENT-1' });
+  expect((await send(second.id)).body.result).toBe('review'); // encore en période de contrôle
+  await db.query("UPDATE payments SET probation_until = now() - interval '1 minute' WHERE id = $1", [p.id]);
+  expect((await send(second.id)).body.result).toBe('activated');
+});
+
+test('nouveau nom de bénéficiaire : une seule confirmation, puis activation automatique', async () => {
+  next = good({ beneficiaire: 'Boutique du Fleuve' });
+  const a = await checkout();
+  expect((await send(a.id)).body.result).toBe('review');
+  const other = await registerMerchant('Deuxième');
+  const b = await checkout(other);
+  next = good({ beneficiaire: 'BOUTIQUE DU FLEUVE', reference: 'REF-DEUXIEME' });
+  expect((await send(b.id, other)).body.result).toBe('review');
+  await request(app).post(`/api/v1/admin/payments/${a.id}/confirm`).set(ADMIN).send({});
+  expect((await send(b.id, other)).body.result).toBe('activated');
+});
+
 test('argent non reçu : retour à l’état d’avant, puis plus d’activation automatique pour ce compte', async () => {
   const first = await checkout();
   await request(app).post(`/api/v1/admin/payments/${first.id}/confirm`).set(ADMIN).send({});

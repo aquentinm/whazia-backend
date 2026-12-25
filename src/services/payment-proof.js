@@ -11,6 +11,7 @@ const alerts = require('./alerts');
 // Le modèle ne fait que lire le reçu ; les règles ci-dessous décident. Une capture se falsifie :
 // l'activation reste donc plafonnée quelques jours (PROBATION_*) et l'équipe est alertée,
 // le temps de comparer avec le compte GoesPay et d'annuler si l'argent n'est pas arrivé.
+// Sans action de l'équipe, le plafond se lève tout seul à la fin de ce délai.
 
 let client = null;
 const getClient = () => {
@@ -65,15 +66,25 @@ async function readReceipt({ data, mediaType }) {
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const normalizeRef = (s) => plain(s).replace(/[^a-z0-9]/g, '').toUpperCase();
 
+// Bénéficiaires que l'équipe a déjà validés en confirmant un paiement : une seule validation suffit par nom.
+async function knownPayees() {
+  const { rows } = await db.query(
+    `SELECT DISTINCT proof_data->>'beneficiaire' AS name FROM payments
+     WHERE proof_status = 'verified' OR (proof_status = 'review' AND status = 'completed')`,
+  );
+  return rows.map((r) => plain(r.name).trim()).filter((n) => n.length >= 4);
+}
+
 // Raisons de ne pas activer tout de suite (liste vide = reçu cohérent avec le paiement).
-function checkReceipt(r, payment, now = new Date()) {
+function checkReceipt(r, payment, now = new Date(), known = []) {
   const out = [];
   if (!r.est_un_recu) return ["l'image n'est pas un reçu de paiement"];
   if (r.statut !== 'reussi') out.push(`paiement non confirmé sur le reçu (${r.statut})`);
   if (r.montant !== payment.amount) out.push(`montant lu : ${r.montant ?? 'illisible'}, attendu : ${payment.amount}`);
   if (!/^(f?cfa|xaf|xof|fcfa|f)$/.test(plain(r.devise).replace(/[^a-z]/g, ''))) out.push('devise absente ou différente');
   const payees = config.RECEIPT_PAYEES.split(',').map((p) => plain(p).trim()).filter(Boolean);
-  if (!payees.some((p) => plain(r.beneficiaire).includes(p))) out.push(`bénéficiaire lu : ${r.beneficiaire || 'illisible'}`);
+  const payee = plain(r.beneficiaire).trim();
+  if (!payees.some((p) => payee.includes(p)) && !known.includes(payee)) out.push(`bénéficiaire lu : ${r.beneficiaire || 'illisible'}`);
   if (normalizeRef(r.reference).length < 6) out.push('référence de transaction absente');
   // Heure du reçu sans fuseau (Congo ou Afrique de l'Ouest) : marge de 2 h de chaque côté.
   const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(r.date_heure || '') ? Date.parse(`${r.date_heure.slice(0, 16)}Z`) : NaN;
@@ -92,7 +103,7 @@ async function checkHistory({ payment, ref, hash }, q) {
        count(*) FILTER (WHERE id <> $1 AND proof_ref = $3)::int AS same_ref,
        count(*) FILTER (WHERE id <> $1 AND proof_hash = $4)::int AS same_image,
        count(*) FILTER (WHERE merchant_id = $2 AND proof_status = 'revoked')::int AS revoked,
-       count(*) FILTER (WHERE merchant_id = $2 AND proof_status = 'accepted')::int AS unchecked,
+       count(*) FILTER (WHERE merchant_id = $2 AND proof_status = 'accepted' AND probation_until > now())::int AS unchecked,
        count(*) FILTER (WHERE proof_status IN ('accepted','verified','revoked') AND proof_at > now() - interval '1 day')::int AS today
      FROM payments WHERE proof_at IS NOT NULL`,
     [payment.id, payment.merchant_id, ref, hash],
@@ -130,7 +141,7 @@ async function submitProof({ merchantId, paymentId, data, now = new Date() }) {
   let reasons;
   try {
     receipt = await readReceipt({ data: image.toString('base64'), mediaType });
-    reasons = checkReceipt(receipt, payment, now);
+    reasons = checkReceipt(receipt, payment, now, await knownPayees());
   } catch (err) {
     logger.error({ err: err.message, paymentId }, 'capture de paiement non lue');
     reasons = ['lecture automatique impossible'];
