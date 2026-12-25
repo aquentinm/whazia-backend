@@ -53,4 +53,22 @@ router.post('/pawapay', express.json(), async (req, res) => {
   }
 });
 
+// Rappel OpenPay : simple signal. La transaction est relue auprès de l'API, qui doit confirmer
+// le montant et le paiement Whazia ; la référence n'est enregistrée qu'après ce contrôle.
+router.post('/openpay', express.json(), async (req, res) => {
+  res.sendStatus(200);
+  const reference = req.body?.reference;
+  const id = req.body?.metadata?.whazia_payment_id;
+  if (typeof reference !== 'string' || !/^[\w-]{6,64}$/.test(reference)) return;
+  try {
+    const { rows: [p] } = await db.query(
+      `SELECT * FROM payments WHERE provider = 'openpay' AND (provider_ref = $1 OR (provider_ref IS NULL AND id::text = $2)) LIMIT 1`,
+      [reference, typeof id === 'string' ? id : null],
+    );
+    if (p) await billing.refreshPayment({ ...p, provider_ref: reference }, { anyStatus: true });
+  } catch (err) {
+    logger.error({ err, reference }, 'rappel OpenPay non traité');
+  }
+});
+
 module.exports = router;

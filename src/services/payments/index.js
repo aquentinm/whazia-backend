@@ -10,6 +10,7 @@ const providers = {
   goespay: require('./goespay'),
   chariow: require('./chariow'),
   pawapay: require('./pawapay'),
+  openpay: require('./openpay'),
 };
 
 const byName = (name) => providers[name] || null;

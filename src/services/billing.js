@@ -279,17 +279,19 @@ async function refreshPayment(payment, { anyStatus = false, throwOnError = false
 
 // Relit les ventes Chariow récentes sans attendre le Pulse (absent, désactivé ou perdu).
 // Une vente échouée, abandonnée ou remplacée par une autre peut encore être payée.
-async function syncChariowPayments() {
+// Filet de sécurité si un rappel du prestataire se perd (chariow, openpay).
+async function syncPayments(provider) {
   const { rows } = await db.query(
-    `SELECT * FROM payments WHERE provider = 'chariow' AND provider_ref IS NOT NULL
+    `SELECT * FROM payments WHERE provider = $1 AND provider_ref IS NOT NULL
        AND status <> 'completed' AND created_at > now() - interval '24 hours'
      ORDER BY created_at DESC LIMIT 40`,
+    [provider],
   );
   for (const p of rows) await refreshPayment(p, { anyStatus: true });
 }
 
 module.exports = {
-  syncChariowPayments,
+  syncPayments,
   PLANS,
   publicPlans,
   getState,

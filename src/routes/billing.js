@@ -31,6 +31,7 @@ router.get('/', async (req, res) => {
     payment_provider: config.PAYMENT_PROVIDER,
     fixed_amount: Boolean(payments.current().fixedAmount),
     needs_phone: Boolean(payments.current().needsPhone || payments.current().name === 'pawapay'),
+    needs_operator: Boolean(payments.current().needsOperator || payments.current().name === 'pawapay'),
     pending_payment: await pendingPayment(req.merchantId),
   });
 });
@@ -54,7 +55,7 @@ router.post('/checkout', validate(checkoutSchema), async (req, res) => {
   let provider = payments.current();
   // Formule sans produit Chariow au bon prix : repli sur son lien GoesPay (validation dans /admin).
   if (provider.name === 'chariow' && !(await provider.resolveProduct(plan))) provider = payments.byName('goespay');
-  if (provider.name === 'pawapay' && (!phone || !operator)) {
+  if ((provider.needsOperator || provider.name === 'pawapay') && (!phone || !operator)) {
     throw new HttpError(400, 'Indiquez votre numéro MTN ou Airtel Money');
   }
   if (provider.needsPhone && !phone) throw new HttpError(400, 'Indiquez votre numéro de téléphone');

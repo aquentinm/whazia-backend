@@ -27,6 +27,7 @@ function paymentFact() {
       if (!chariow.allPlansLinked()) return RECEIPT_FACT;
       return "Paiement par Mobile Money, sur une page de paiement sécurisée (Chariow), ouverte depuis l'espace marchand. L'abonnement s'active automatiquement dès que le paiement est confirmé. Tu ne connais pas la liste exacte des opérateurs : n'en cite aucun.";
     case 'pawapay':
+    case 'openpay':
       return "Paiement par Mobile Money (MTN MoMo ou Airtel Money) depuis l'espace marchand. L'abonnement s'active dès que le paiement est confirmé.";
     default:
       return RECEIPT_FACT;

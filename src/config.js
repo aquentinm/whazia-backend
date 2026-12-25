@@ -92,8 +92,8 @@ const schema = z.object({
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN doit faire au moins 24 caractères').optional(),
 
   // Paiement : goespay (lien de paiement par formule, confirmé par l'admin),
-  // manual (virement Mobile Money confirmé par l'admin) ou pawapay (automatique)
-  PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay']).default('goespay'),
+  // manual (virement Mobile Money confirmé par l'admin) pawapay ou openpay (automatiques, MTN et Airtel Congo)
+  PAYMENT_PROVIDER: z.enum(['goespay', 'chariow', 'manual', 'pawapay', 'openpay']).default('goespay'),
   // Capture du reçu (GoesPay, manuel) : activation d'après la capture, plafonnée le temps du contrôle.
   GOESPAY_SENDER_DOMAIN: z.string().trim().min(4).default('goespay.io'), // domaine des e-mails d'encaissement
   // À activer seulement si une vente par lien GoesPay produit bien un e-mail « Deposit successfully completed »
@@ -119,11 +119,16 @@ const schema = z.object({
   MANUAL_PAYMENT_NAME: z.string().optional(),
   PAWAPAY_API_TOKEN: z.string().optional(),
   PAWAPAY_BASE_URL: z.string().default('https://api.sandbox.pawapay.io'),
+  OPENPAY_API_KEY: z.string().optional(),
+  OPENPAY_BASE_URL: z.string().default('https://api.openpay-cg.com/v1'),
 });
 
 const parsed = schema
   .refine((c) => c.PAYMENT_PROVIDER !== 'pawapay' || c.PAWAPAY_API_TOKEN, {
     path: ['PAWAPAY_API_TOKEN'], message: 'requis quand PAYMENT_PROVIDER=pawapay',
+  })
+  .refine((c) => c.PAYMENT_PROVIDER !== 'openpay' || c.OPENPAY_API_KEY, {
+    path: ['OPENPAY_API_KEY'], message: 'requis quand PAYMENT_PROVIDER=openpay',
   })
   .refine((c) => c.PAYMENT_PROVIDER !== 'chariow'
     || (c.CHARIOW_API_KEY && c.CHARIOW_PULSE_SECRET), {

@@ -528,7 +528,7 @@
     $('#sub-banner').hidden = !alert;
     if (alert) { $('#sub-banner').className = `banner ${alert[0]}`; $('#sub-banner').textContent = alert[1]; }
     $('#momo-fields').hidden = !billingData.needs_phone;
-    $('#operator-field').hidden = billingData.payment_provider !== 'pawapay';
+    $('#operator-field').hidden = !billingData.needs_operator;
     $('#months-field').hidden = billingData.fixed_amount;
     $('#checkout-submit').hidden = billingData.fixed_amount;
     $('#checkout-total').hidden = billingData.fixed_amount;
@@ -575,7 +575,7 @@
     if (p.status === 'failed') { toast(p.failure_reason || 'Paiement refusé', true); await loadBilling(); return; }
     await loadBilling();
     $('#plans-box').open = false;
-    toast(billingData.payment_provider === 'pawapay' ? 'Validez le paiement sur votre téléphone.' : 'Demande de paiement créée : suivez les instructions.');
+    toast(billingData.needs_operator ? 'Validez le paiement sur votre téléphone.' : 'Demande de paiement créée : suivez les instructions.');
   });
   $('#checkout-form').months.addEventListener('change', () => updateTotal());
 

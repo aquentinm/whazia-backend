@@ -451,12 +451,12 @@ describe('Chariow (activation automatique)', () => {
 
   test('Pulse jamais reçu : la relecture périodique active la vente, même annulée côté Whazia', async () => {
     await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '06 123 45 67' });
-    await billing.syncChariowPayments();
+    await billing.syncPayments('chariow');
     expect((await getBilling()).subscription.status).toBe('trialing');
     await db.query("UPDATE payments SET status = 'canceled'");
     sale.status = 'completed';
-    await billing.syncChariowPayments();
-    await billing.syncChariowPayments();
+    await billing.syncPayments('chariow');
+    await billing.syncPayments('chariow');
     const s = (await getBilling()).subscription;
     expect(s).toMatchObject({ status: 'active', plan: { id: 'business' } });
     expect(Math.round((new Date(s.paid_until) - Date.now()) / DAY)).toBe(30);
@@ -550,6 +550,76 @@ describe('pawaPay (Mobile Money)', () => {
   test('numéro obligatoire et valide', async () => {
     expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business' })).status).toBe(400);
     expect((await request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'business', phone: '123' })).status).toBe(400);
+  });
+});
+
+describe('OpenPay (MTN et Airtel Congo)', () => {
+  let calls;
+  let tx;
+  let outage;
+  beforeEach(() => {
+    meta.restore();
+    Object.assign(config, { PAYMENT_PROVIDER: 'openpay', OPENPAY_API_KEY: 'op_test' });
+    calls = [];
+    outage = 0;
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+    const spy = jest.spyOn(global, 'fetch').mockImplementation(async (url, opts = {}) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ url: String(url), method: opts.method, body, headers: opts.headers });
+      if (opts.method === 'POST') {
+        tx = { reference: 'PTXN26042237B99A5D9', amount: String(body.amount), currency: 'XAF', type: 'payment', status: 'pending', metadata: body.metadata };
+        if (outage) { outage -= 1; return json({ error: 'panne' }, 500); }
+      }
+      return json(tx);
+    });
+    meta = { restore: () => spy.mockRestore() };
+  });
+  const callback = async (body) => {
+    await request(app).post('/api/v1/payments/callback/openpay').send(body).expect(200);
+    await new Promise((r) => { setTimeout(r, 100); });
+  };
+  const pay = (phone = '06 123 45 67') => request(app).post('/api/v1/billing/checkout').set(merchant.auth).send({ plan: 'starter', phone });
+
+  test('paiement MTN : le rappel ne suffit pas, le statut relu active l’abonnement', async () => {
+    const c = await pay();
+    expect(c.body).toMatchObject({ status: 'pending', provider: 'openpay', operator: 'mtn' });
+    expect((await getBilling()).needs_operator).toBe(true);
+    expect(calls[0].url).toBe('https://api.openpay-cg.com/v1/transaction/payment');
+    expect(calls[0].headers).toMatchObject({ 'XO-API-KEY': 'op_test', 'Idempotency-Key': c.body.id });
+    expect(calls[0].body).toMatchObject({ amount: 11900, payment_phone_number: '242061234567', provider: 'MTN' });
+    await callback({ ...tx, status: 'success' });
+    expect((await getBilling()).subscription.status).toBe('trialing');
+    tx.status = 'success';
+    await callback(tx);
+    expect((await getBilling()).subscription).toMatchObject({ status: 'active', plan: { id: 'starter' } });
+  });
+
+  test('transaction d’un autre paiement ou d’un autre montant : rien n’est activé', async () => {
+    await pay('05 062 10 03');
+    expect(calls[0].body.provider).toBe('AIRTEL');
+    const good = { ...tx, status: 'success' };
+    tx = { ...good, amount: '100' };
+    await callback(good);
+    tx = { ...good, metadata: { whazia_payment_id: 'autre' } };
+    await callback(good);
+    expect((await getBilling()).subscription.status).toBe('trialing');
+  });
+
+  test('panne à la création : même clé, une seule demande ; rappel perdu : relu chaque minute', async () => {
+    outage = 1;
+    const c = await pay();
+    expect(c.body.status).toBe('pending');
+    expect(calls[1].headers['Idempotency-Key']).toBe(calls[0].headers['Idempotency-Key']);
+    tx.status = 'success';
+    await billing.syncPayments('openpay');
+    expect((await getBilling()).subscription.status).toBe('active');
+  });
+
+  test('refus de l’opérateur : statut échoué', async () => {
+    const c = await pay();
+    tx.status = 'failed';
+    const p = await request(app).get(`/api/v1/billing/payments/${c.body.id}`).set(merchant.auth);
+    expect(p.body.status).toBe('failed');
   });
 });
 

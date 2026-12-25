@@ -18,11 +18,16 @@ async function main() {
   // Chariow : produits des formules et ventes payées, sans dépendre du Pulse.
   if (config.PAYMENT_PROVIDER === 'chariow') {
     const chariow = require('./services/payments/chariow');
-    const { syncChariowPayments } = require('./services/billing');
-    const sync = () => chariow.refreshLinks().then(syncChariowPayments)
+    const { syncPayments } = require('./services/billing');
+    const sync = () => chariow.refreshLinks().then(() => syncPayments('chariow'))
       .catch((err) => logger.warn({ err: err.message }, 'Chariow : synchronisation impossible'));
     sync();
     setInterval(sync, 2 * 60 * 1000).unref();
+  }
+  if (config.PAYMENT_PROVIDER === 'openpay') {
+    const { syncPayments } = require('./services/billing');
+    setInterval(() => syncPayments('openpay')
+      .catch((err) => logger.warn({ err: err.message }, 'OpenPay : synchronisation impossible')), 60 * 1000).unref();
   }
   // Julie répond aux e-mails de l'adresse de contact (si Gmail est configuré).
   const gmail = require('./services/gmail');
